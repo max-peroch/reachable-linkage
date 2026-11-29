@@ -15,6 +15,10 @@ private[reachablelinkage] object ReflectionCalls {
     (owner == "java/sql/DriverManager" && (name == "getConnection" || name == "getDriver" || name == "getDrivers")) ||
       (owner == "java/util/ServiceLoader" && name.startsWith("load"))
 
+  /** `Class.getName()`: on a class literal it gives a constant. */
+  def isClassGetName(owner: String, name: String, desc: String): Boolean =
+    owner == "java/lang/Class" && name == "getName" && desc == "()Ljava/lang/String;"
+
   /** A call that loads a class by the name it is given: `Class.forName`, `ClassLoader.loadClass`, a `Lookup.findClass`. */
   def isClassLoad(owner: String, name: String): Boolean =
     (owner == "java/lang/Class" && name == "forName") ||

@@ -22,14 +22,21 @@ class ComputedBuildSuite extends munit.FunSuite:
     "p/Loader.java"  -> "package p; public class Loader { static Object f() { return java.util.ServiceLoader.load(Runnable.class); } }",
     "p/Driver.java"  -> "package p; public class Driver { static Object f() throws Exception { return java.sql.DriverManager.getConnection(\"jdbc:x\"); } }",
     "p/Timeout.java" -> "package p; public class Timeout { static void f() { java.sql.DriverManager.setLoginTimeout(1); } }",
-    "p/Plain.java"   -> "package p; public class Plain { static String f(String s) { return s + \"p.Other\"; } }"
+    "p/LiteralName.java" -> "package p; public class LiteralName { static Object f() throws Exception { return Class.forName(Other.class.getName()); } }",
+    "p/LiteralNameThree.java" -> "package p; public class LiteralNameThree { static Object f(ClassLoader l) throws Exception { return Class.forName(Other.class.getName(), true, l); } }",
+    "p/Described.java" -> "package p; public class Described { static String d(Class<?> c) { return c.getName(); } static Object f() throws Exception { return Class.forName(d(Other.class)); } }",
+    "p/Other.java" -> "package p; public class Other { }",
+    "p/Plain.java" -> "package p; public class Plain { static String f(String s) { return s + \"p.Other\"; } }"
   )
 
   private val dir = compile(sources)
 
-  private def computed(name: String): Boolean =
+  private def probed(name: String, probe: Probe): Boolean =
     val info = ClassParser.parse(Files.readAllBytes(dir.resolve(s"p/$name.class")), new Symbols).toOption.get
-    info.probes.contains(Probe.ComputedBuild)
+    info.probes.contains(probe)
+
+  private def computed(name: String): Boolean  = probed(name, Probe.ComputedBuild)
+  private def providers(name: String): Boolean = probed(name, Probe.ProviderBuild)
 
   test("a class loaded under a constant name does not count, whatever the overload") {
     assert(!computed("Constant"))
@@ -47,10 +54,17 @@ class ComputedBuildSuite extends munit.FunSuite:
     assert(computed("Stale"))
   }
 
-  test("the JDK lookups that build providers by name count, the other calls on DriverManager do not") {
-    assert(computed("Loader"))
-    assert(computed("Driver"))
-    assert(!computed("Timeout"))
+  test("the JDK lookups that build providers are told apart from a computed name, and the other calls on DriverManager do not count") {
+    assert(providers("Loader") && !computed("Loader"))
+    assert(providers("Driver") && !computed("Driver"))
+    assert(!providers("Timeout"))
+  }
+
+  test("the name of a class literal is a constant, and names the class; the name of a class passed through a call is not") {
+    assert(!computed("LiteralName"))
+    assert(!computed("LiteralNameThree"))
+    assert(probed("LiteralName", Probe.ClassName("p/Other")))
+    assert(computed("Described"))
   }
 
   test("a class that loads nothing by name does not count") {

@@ -87,9 +87,9 @@ private[linkage] object Reachability {
     /** Constant-name reflection: a string naming a class on the classpath loads it. */
     private def pushClassesNamedByConstants(info: ClassInfo): Unit =
       info.probes.foreach {
-        case Probe.ClassName(name)                                                => pushNamedClass(index.syms.findClass(name))
-        case Probe.NameTail(suffix)                                               => index.endingWith(suffix).foreach(pushNamedClass)
-        case Probe.MethodName(_) | Probe.LambdaInterface(_) | Probe.ComputedBuild => ()
+        case Probe.ClassName(name)                                                                      => pushNamedClass(index.syms.findClass(name))
+        case Probe.NameTail(suffix)                                                                     => index.endingWith(suffix).foreach(pushNamedClass)
+        case Probe.MethodName(_) | Probe.LambdaInterface(_) | Probe.ComputedBuild | Probe.ProviderBuild => ()
       }
 
     /** A class a framework ignores unless its conditions hold (`RequiresClasses`) is not loaded by a name either. */

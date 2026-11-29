@@ -16,7 +16,7 @@ private[reachablelinkage] object ClassParser {
   /** Bump this whenever what `parse` produces for the same bytes changes (a new `ClassInfo` field, a new kind of reference recorded, a different encoding). It
     * is written into every cached jar summary, so a bump makes every old summary stale instead of silently wrong.
     */
-  val Version: Int = 19
+  val Version: Int = 21
 
   /** Highest class file major version we accept: the newest one ASM reads (Java 28). */
   val MaxMajor: Int = Opcodes.V28
@@ -64,12 +64,14 @@ private[reachablelinkage] object ClassParser {
     private var loadsByName = false
     // Whether the class builds instances of classes the walk cannot name (see `Probe.ComputedBuild`).
     private var buildsByName = false
-    private val handlers     = new HandlerTracker
-    private val mpos         = new IntBuf
-    private val fpos         = new IntBuf
-    private val cpos         = new IntBuf
-    private var curMethod    = -1
-    private var curLine      = 0
+    // Whether the class asks the JDK for providers (`ServiceLoader`, `DriverManager`).
+    private var buildsProviders = false
+    private val handlers        = new HandlerTracker
+    private val mpos            = new IntBuf
+    private val fpos            = new IntBuf
+    private val cpos            = new IntBuf
+    private var curMethod       = -1
+    private var curLine         = 0
     // The last string constant loaded in this method that no call has used up (a reflective member name).
     private var lastConst: String = null
     // The class literals (`Foo.class`) still on this method's operand stack, so a call can tell which are its arguments.
@@ -77,8 +79,9 @@ private[reachablelinkage] object ClassParser {
 
     /** The probes, and the fragments of class names this class builds if it loads a class by name at all. */
     private def withFragments: ArrayBuffer[Probe] = {
-      val named = if (loadsByName && fragments.nonEmpty) probes ++ fragments.map(Probe.NameTail(_)) else probes
-      if (buildsByName) named :+ Probe.ComputedBuild else named
+      val named    = if (loadsByName && fragments.nonEmpty) probes ++ fragments.map(Probe.NameTail(_)) else probes
+      val computed = if (buildsByName) named :+ Probe.ComputedBuild else named
+      if (buildsProviders) computed :+ Probe.ProviderBuild else computed
     }
 
     def result: ClassInfo =
@@ -255,6 +258,8 @@ private[reachablelinkage] object ClassParser {
         handlers.methodInsn(name)
         callTo(owner, name, desc, callOf(op == Opcodes.INVOKESTATIC), itf)
         val argc = Type.getArgumentTypes(desc).length
+        // `Foo.class.getName()` is the constant name of a class the code already names.
+        val literalName = if (ReflectionCalls.isClassGetName(owner, name, desc)) literals.classAt(1) else -1
         // The name a class load is given is its first argument: a constant only if it is still a string constant on the stack, as it was pushed.
         val nameIsConstant = ReflectionCalls.isClassLoad(owner, name) && literals.isStringAt(argc)
         if (!literals.isEmpty) {
@@ -266,9 +271,13 @@ private[reachablelinkage] object ClassParser {
             literalArgs.add(cls(owner)); literalArgs.add(syms.nameId(name).value); literalArgs.add(lit)
           }
         }
+        // The call is told of the literal like any other; its result is then the constant name.
+        if (literalName >= 0) nameOfLiteral(literalName)
         if (ReflectionCalls.isClassLoad(owner, name)) loadsByName = true
-        // A class loaded under a name no constant gives, or providers the JDK builds by name: instances of classes the walk cannot name.
-        if ((ReflectionCalls.isClassLoad(owner, name) && !nameIsConstant) || ReflectionCalls.buildsProvidersByName(owner, name)) buildsByName = true
+        // A class loaded under a name no constant gives: an instance of a class the walk cannot name.
+        if (ReflectionCalls.isClassLoad(owner, name) && !nameIsConstant) buildsByName = true
+        // Providers the JDK builds by name are the ones the classpath lists.
+        if (ReflectionCalls.buildsProvidersByName(owner, name)) buildsProviders = true
         if (lastConst != null && ReflectionCalls.isMemberLookup(owner, name)) probes += Probe.MethodName(lastConst)
         // Building a `MethodType` between the name and the lookup does not separate them.
         if (owner != "java/lang/invoke/MethodType") lastConst = null
@@ -315,6 +324,13 @@ private[reachablelinkage] object ClassParser {
             stringConstant(s)
           case _ => literals.effect(0, 1)
         }
+      }
+
+      /** A class literal's name replaces the literal on the stack as a string constant, and names its class like any other string the code holds. */
+      private def nameOfLiteral(cls: Int): Unit = {
+        literals.effect(1, 0)
+        literals.push(LiteralStack.StringConstant)
+        probes += Probe.ClassName(syms.className(ClassId(cls)))
       }
 
       /** A string constant the code holds: a class name (a probe), or the end of one (a fragment, which counts if the class loads by name). */

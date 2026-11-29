@@ -195,13 +195,13 @@ class RtaSuite extends munit.FunSuite:
       failsAtRuntime = false
     ),
 
-    // The JDK finds the drivers in the service files and builds them: nothing the walk sees constructs them.
+    // The JDK builds the drivers the service files list and no others, so a use of DriverManager does not open RTA up to classes nothing lists.
     Scenario(
-      "a use of DriverManager makes RTA dispatch like CHA",
+      "a use of DriverManager keeps RTA precise",
       Map(shape, circle, square),
       "lib.Shape s = new lib.Square(); s.area(); boolean c = s instanceof lib.Circle; java.sql.DriverManager.getDrivers();",
       cha = Seq(row(circleArea, Reachable)),
-      rta = Seq(row(circleArea, Reachable)),
+      rta = Seq(row(circleArea, Latent)),
       failsAtRuntime = false
     ),
 

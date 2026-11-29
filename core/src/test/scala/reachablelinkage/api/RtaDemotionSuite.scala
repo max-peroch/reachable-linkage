@@ -52,3 +52,19 @@ class RtaDemotionSuite extends munit.FunSuite:
     val result = check("lib.Shape s = new lib.Circle(); s.area();", CheckPrecision.METHOD_RTA)
     assertEquals(result.conflicts.asScala.toList.map(c => (c.label, c.demotedByRta)), List((ConflictLabel.REACHABLE, false)))
   }
+
+  private val computed = "try { Class.forName(System.getProperty(\"plugin\")); } catch (ClassNotFoundException e) { }"
+
+  private def degradations(result: LinkageResult): List[String] = result.warnings.asScala.toList.filter(_.contains("dispatched like METHOD"))
+
+  test("a computed class name ends RTA's precision, and the warning names the class that does it") {
+    val result = check(neverBuilt + computed, CheckPrecision.METHOD_RTA)
+    assertEquals(result.conflicts.asScala.map(c => (c.label, c.demotedByRta)).toList, List((ConflictLabel.REACHABLE, false)))
+    assertEquals(degradations(result).map(_.contains("from app.Main on")), List(true))
+  }
+
+  test("a ServiceLoader or DriverManager use does not end it, and METHOD has nothing to degrade from") {
+    val providers = "java.util.ServiceLoader.load(Runnable.class); try { java.sql.DriverManager.getDrivers(); } catch (Exception e) { }"
+    assertEquals(degradations(check(neverBuilt + providers, CheckPrecision.METHOD_RTA)), Nil)
+    assertEquals(degradations(check(neverBuilt + computed, CheckPrecision.METHOD)), Nil)
+  }

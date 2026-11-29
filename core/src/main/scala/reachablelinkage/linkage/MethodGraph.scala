@@ -31,8 +31,12 @@ private[linkage] final class MethodGraph private (
     provenance: Provenance,
     reflectedNames: BitSet,
     routeParents: Array[Int],
-    nodeRanges: MethodGraph.NodeRanges
+    nodeRanges: MethodGraph.NodeRanges,
+    degradedAt: ClassId
 ) {
+
+  /** The class whose computed build made RTA dispatch like CHA, when it did. */
+  def degradedBy: Option[ClassId] = if (degradedAt.isNone) None else Some(degradedAt)
 
   def classReached(c: ClassId): Boolean = c.value >= 0 && reachedClasses.get(c.value)
 
@@ -233,7 +237,8 @@ private[linkage] object MethodGraph {
       b.provenance,
       b.reflectedNames,
       if (routes == Routes.Wanted) b.routeParents() else new Array[Int](0),
-      if (routes == Routes.Wanted) b.nodeRanges() else NoRanges
+      if (routes == Routes.Wanted) b.nodeRanges() else NoRanges,
+      b.degradedAt
     )
   }
 
@@ -442,6 +447,7 @@ private[linkage] object MethodGraph {
         .providersOf(service)
         .foreach { provider =>
           reachClass(provider)
+          instantiate(provider)
           index.get(provider) match {
             case null => ()
             case info => reachRoot(provider, info.methodIndex(noArgInit, CallKind.Instance))
@@ -459,7 +465,7 @@ private[linkage] object MethodGraph {
         // A fragment (`.kqueue.KQueue`) a class loads by name names every class that ends with it.
         case Probe.NameTail(suffix) => index.endingWith(suffix).foreach(buildNamedClass)
         // A lambda is a direct fact, handled when the class is reached; a method name is for `reflectedMethods`.
-        case Probe.MethodName(_) | Probe.LambdaInterface(_) | Probe.ComputedBuild => ()
+        case Probe.MethodName(_) | Probe.LambdaInterface(_) | Probe.ComputedBuild | Probe.ProviderBuild => ()
       }
 
     /** A class a constant names is loaded and built, unless the framework would ignore it for want of a class its conditions name. */
@@ -673,12 +679,16 @@ private[linkage] object MethodGraph {
     // instances of classes the walk cannot name: from there every reached class may be the one a call lands in, as under CHA.
     private var rta = dispatch == Dispatch.Rta
 
+    // The class whose computed build ended RTA, for the report.
+    var degradedAt: ClassId = ClassId.None
+
     /** Reached code builds an instance of a class it does not name (see `Probe.ComputedBuild`): RTA no longer knows what exists, so every class reached so far
       * dispatches, and so does each one reached from here on.
       */
-    private def fallBackToCha(): Unit =
+    private def fallBackToCha(cause: ClassId): Unit =
       if (rta) {
         rta = false
+        degradedAt = cause
         @tailrec def each(c: Int): Unit =
           if (c >= 0) {
             if (!instantiated.get(c)) index.get(ClassId(c)) match {
@@ -706,8 +716,15 @@ private[linkage] object MethodGraph {
       // Under CHA a reached class dispatches; under RTA it waits until something instantiates it.
       if (!rta) becomeDispatchable(c, info)
       // After the class is registered under RTA's rule, so the fallback registers it once: it is among the reached classes the fallback goes through.
-      if (rta && info.probes.contains(Probe.ComputedBuild)) fallBackToCha()
+      if (rta && info.probes.contains(Probe.ComputedBuild)) fallBackToCha(c)
+      else if (rta && info.probes.contains(Probe.ProviderBuild)) buildEveryProvider()
     }
+
+    /** Reached code asks the JDK for providers of a service it names by a class literal or a computed value: any provider the classpath lists may be built, and
+      * nothing else, so RTA stays and those providers become instances.
+      */
+    private def buildEveryProvider(): Unit =
+      index.services.interfaces.foreach(service => if (index.exists(service)) rootProviders(service))
 
     /** A class that virtual calls can now land in: it joins the subtype registry, its overrides of methods outside the graph become roots, and calls already
       * seen on it or an ancestor dispatch here.

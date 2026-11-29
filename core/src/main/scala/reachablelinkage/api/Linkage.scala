@@ -64,7 +64,7 @@ object Linkage {
     // Reachability is always measured from the project's own classes, even when every class is scanned.
     val scope  = Scope.over(index, rootsOf(request.scope, projectCount, checked), checked, (0 until traversableCount).toVector, (0 until projectCount).toVector)
     val loaded = request.loadedClasses.asScala.iterator.map(_.replace('.', '/')).toSet
-    val findings = Checker.findings(
+    val analysis = Checker.analyse(
       index,
       scope,
       CheckOptions(
@@ -75,6 +75,7 @@ object Linkage {
         if (request.routes) Routes.Wanted else Routes.Skipped
       )
     )
+    val findings                           = analysis.findings
     def onClasspath(name: String): Boolean = {
       val c = index.syms.findClass(name)
       !c.isNone && index.exists(c) && index.sourceIndex(c) < traversableCount
@@ -90,7 +91,10 @@ object Linkage {
     val entries   = sources.map({ case (name, source) => EntryInfo(name, source.fingerprint.getOrElse("")) })
     val filtered  = request.conflictFilter(conflicts.asJava)
     val warnings  =
-      opened.errors ++ opened.boot.flatMap(_.problems) ++ logWarning(loaded, onClasspath) ++ demotionWarning(filtered.conflicts.asScala.count(_.demotedByRta))
+      opened.errors ++ opened.boot.flatMap(_.problems) ++ logWarning(loaded, onClasspath) ++ degradationWarning(
+        analysis.rtaDegradedBy.map(syms.className).map(dot)
+      ) ++
+        demotionWarning(filtered.conflicts.asScala.count(_.demotedByRta))
     LinkageResult(filtered.conflicts, warnings.asJava, entries.asJava, filtered.effects)
   }
 
@@ -105,6 +109,12 @@ object Linkage {
     case CheckPrecision.METHOD     => Precision.Method
     case CheckPrecision.METHOD_RTA => Precision.MethodRta
   }
+
+  /** A computed class name in reached code ends RTA's precision: said, so a run that changes nothing from `METHOD` is not a mystery. */
+  private def degradationWarning(cause: Option[String]): List[String] =
+    cause.toList.map(c =>
+      s"METHOD_RTA dispatched like METHOD from $c on: it builds a class by a name computed at run time, so any class on the classpath may be built"
+    )
 
   /** RTA calls a conflict latent when nothing it can see builds the class that would reach it: said, so it is not a silent drop. */
   private def demotionWarning(count: Int): List[String] =

@@ -24,7 +24,11 @@ object Checker {
   /** One finding per offending reference, so a report can say where each one is. The set of conflicts does not depend on `precision`; the label says how likely
     * each one is to be hit.
     */
-  def findings(index: ClassIndex, scope: Scope, options: CheckOptions = CheckOptions()): Vector[Finding] = {
+  def findings(index: ClassIndex, scope: Scope, options: CheckOptions = CheckOptions()): Vector[Finding] =
+    analyse(index, scope, options).findings
+
+  /** The findings, and what the analysis says about itself: the class that made RTA dispatch like CHA, when one did. */
+  def analyse(index: ClassIndex, scope: Scope, options: CheckOptions): Analysis = {
     val precision   = options.precision
     val keep        = options.keep
     val loaded      = options.loaded
@@ -113,7 +117,7 @@ object Checker {
       if (options.routes == Routes.Wanted && fails(labelled.label)) labelled.copy(route = graph.fold(Vector.empty[RouteStep])(_.route(index, labelled)))
       else labelled
     }
-    out.iterator.map(withRoute).toVector
+    Analysis(out.iterator.map(withRoute).toVector, graph.flatMap(_.degradedBy))
   }
 
   /** A listed provider that is not on the classpath fails the moment its service is iterated, so it counts exactly when the service would have its providers

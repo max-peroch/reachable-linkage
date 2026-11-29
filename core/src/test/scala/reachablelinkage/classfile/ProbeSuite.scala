@@ -14,7 +14,8 @@ class ProbeSuite extends munit.FunSuite:
       Probe.NameTail("/kqueue/KQueue"),
       Probe.MethodName("run"),
       Probe.LambdaInterface("scala/runtime/java8/JFunction1"),
-      Probe.ComputedBuild
+      Probe.ComputedBuild,
+      Probe.ProviderBuild
     )
 
   test("every kind of probe is sampled, and each survives encoding and decoding") {

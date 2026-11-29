@@ -25,6 +25,17 @@ private[classfile] final class LiteralStack {
     found
   }
 
+  /** The class of the class literal that is the value `depth` places down from the top, or -1 if it is not one (a string constant, or nothing known). */
+  def classAt(depth: Int): Int = {
+    var i     = 0
+    var found = -1
+    while (i < n) {
+      if (depths(i) == depth && classes(i) >= 0) found = classes(i)
+      i += 1
+    }
+    found
+  }
+
   /** Forgets every literal: the code is no longer a straight line, or an instruction is not modelled. */
   def clear(): Unit = n = 0
 
