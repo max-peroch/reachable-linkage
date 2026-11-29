@@ -13,5 +13,9 @@ final case class LinkageConflict(
     /** The methods that lead from the application to the one holding the reference, as `pkg.Class.method`, first to last; empty unless the request asked for
       * routes and the conflict fails.
       */
-    route: java.util.List[String] = java.util.Collections.emptyList[String]()
+    route: java.util.List[String] = java.util.Collections.emptyList[String](),
+    /** Under `METHOD_RTA`: class hierarchy analysis reaches this conflict and RTA does not, so it is labelled `LATENT` only because nothing the walk sees
+      * builds the class that would make it reachable. A class made by reflection or a service lookup the walk cannot follow would bring it back.
+      */
+    demotedByRta: Boolean = false
 )

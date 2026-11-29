@@ -459,7 +459,7 @@ private[linkage] object MethodGraph {
         // A fragment (`.kqueue.KQueue`) a class loads by name names every class that ends with it.
         case Probe.NameTail(suffix) => index.endingWith(suffix).foreach(buildNamedClass)
         // A lambda is a direct fact, handled when the class is reached; a method name is for `reflectedMethods`.
-        case Probe.MethodName(_) | Probe.LambdaInterface(_) => ()
+        case Probe.MethodName(_) | Probe.LambdaInterface(_) | Probe.ComputedBuild => ()
       }
 
     /** A class a constant names is loaded and built, unless the framework would ignore it for want of a class its conditions name. */
@@ -669,6 +669,27 @@ private[linkage] object MethodGraph {
     private def rootDeserializeHook(c: ClassId, info: ClassInfo): Unit =
       reachRoot(c, info.methodIndex(deserializeLambda, CallKind.Static))
 
+    // Whether virtual calls land only in classes something instantiates. It starts as the precision says, and stops being true when reached code builds
+    // instances of classes the walk cannot name: from there every reached class may be the one a call lands in, as under CHA.
+    private var rta = dispatch == Dispatch.Rta
+
+    /** Reached code builds an instance of a class it does not name (see `Probe.ComputedBuild`): RTA no longer knows what exists, so every class reached so far
+      * dispatches, and so does each one reached from here on.
+      */
+    private def fallBackToCha(): Unit =
+      if (rta) {
+        rta = false
+        @tailrec def each(c: Int): Unit =
+          if (c >= 0) {
+            if (!instantiated.get(c)) index.get(ClassId(c)) match {
+              case null => ()
+              case info => becomeDispatchable(ClassId(c), info)
+            }
+            each(reachedClasses.nextSetBit(c + 1))
+          }
+        each(reachedClasses.nextSetBit(0))
+      }
+
     private def onClassReached(c: ClassId, info: ClassInfo): Unit = {
       rootProviders(c)
       if (deferring) owed.push(c.value) else reflectionRoots(c, info)
@@ -679,11 +700,13 @@ private[linkage] object MethodGraph {
       reachRoot(c, info.methodIndex(clinit, CallKind.Static))
 
       // The JDK deserialises a class with a serialization hook without a `new` anyone can see.
-      if (dispatch == Dispatch.Rta && hasHook(info)) instantiate(c)
+      if (rta && hasHook(info)) instantiate(c)
       // A lambda or method reference in the class makes an instance of its functional interface: the program does it, so it is not a rule's doing.
-      if (dispatch == Dispatch.Rta) instantiateLambdaInterfaces(info)
+      if (rta) instantiateLambdaInterfaces(info)
       // Under CHA a reached class dispatches; under RTA it waits until something instantiates it.
-      if (dispatch == Dispatch.Cha) becomeDispatchable(c, info)
+      if (!rta) becomeDispatchable(c, info)
+      // After the class is registered under RTA's rule, so the fallback registers it once: it is among the reached classes the fallback goes through.
+      if (rta && info.probes.contains(Probe.ComputedBuild)) fallBackToCha()
     }
 
     /** A class that virtual calls can now land in: it joins the subtype registry, its overrides of methods outside the graph become roots, and calls already
@@ -709,7 +732,7 @@ private[linkage] object MethodGraph {
       }
 
     private def instantiateLambdaType(c: ClassId): Unit =
-      if (dispatch == Dispatch.Rta && !c.isNone && !instantiated.get(c.value) && traversable(c))
+      if (rta && !c.isNone && !instantiated.get(c.value) && traversable(c))
         index.get(c) match {
           case null => ()
           case info =>
@@ -721,7 +744,7 @@ private[linkage] object MethodGraph {
         }
 
     private def instantiate(c: ClassId): Unit =
-      if (dispatch == Dispatch.Rta && !c.isNone && !instantiated.get(c.value) && traversable(c))
+      if (rta && !c.isNone && !instantiated.get(c.value) && traversable(c))
         index.get(c) match {
           case null => ()
           case info =>

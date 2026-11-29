@@ -11,5 +11,7 @@ final case class Finding(
     /** The methods that lead from the application to the one holding the reference, first to last: filled for the conflicts that fail, when routes were asked
       * for.
       */
-    route: Vector[RouteStep] = Vector.empty
+    route: Vector[RouteStep] = Vector.empty,
+    /** Under RTA: class hierarchy analysis reaches the conflict, RTA does not, because nothing the walk sees builds the class that would make it reachable. */
+    demotedByRta: Boolean = false
 )

@@ -25,10 +25,18 @@ object Probe {
 
   final case class LambdaInterface(internalName: String) extends Probe { def ordinal: Int = 3 }
 
+  /** A call that builds an instance of a class the analysis cannot name: `Class.forName` of a name computed at run time, or a JDK lookup that makes providers
+    * by name (`ServiceLoader`, `DriverManager`). Which classes are built there is not known, so a dispatch that assumes it knows (RTA) cannot be trusted past
+    * it.
+    */
+
+  case object ComputedBuild extends Probe { def ordinal: Int = 4 }
+
   // Stored as one string each (the summary file holds strings). A class name has no prefix and no class name starts with one of these.
   private val MethodPrefix: Char = '#'
   private val TailPrefix: Char   = '~'
   private val LambdaPrefix: Char = '^'
+  private val ComputedStored     = "!"
 
   /** No probes: shared, since most classes have none and nothing changes it. */
   val NoProbes: Array[Probe] = Array.empty[Probe]
@@ -39,11 +47,13 @@ object Probe {
     case NameTail(s)        => TailPrefix.toString + s
     case MethodName(n)      => MethodPrefix.toString + n
     case LambdaInterface(n) => LambdaPrefix.toString + n
+    case ComputedBuild      => ComputedStored
   }
 
   /** The probe a stored string says. */
   def decode(stored: String): Probe =
     if (stored.isEmpty) ClassName(stored)
+    else if (stored == ComputedStored) ComputedBuild
     else
       stored.charAt(0) match {
         case TailPrefix   => NameTail(stored.substring(1))

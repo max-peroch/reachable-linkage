@@ -63,21 +63,21 @@ class ClassLoadRootsSuite extends munit.FunSuite:
       failsAtRuntime = false
     ),
 
-    // The class is named (instanceof), so it is reached; it is built by a name RTA cannot see, so RTA calls it
-    // Latent until the log says a Circle was loaded.
+    // The class is named (instanceof), so it is reached; it is built by a name only known at run time. RTA cannot tell which class that is, so it falls back
+    // to class hierarchy analysis from that load on: it is Reachable with or without the log.
     Scenario(
-      "an instantiation RTA cannot see is covered by the log",
+      "an instantiation by a computed name makes RTA fall back, so the log changes nothing",
       Map(shape, circle),
       s"try { lib.Shape s = (lib.Shape) Class.forName(${computed("lib.Ci", "rcle")}).getDeclaredConstructor().newInstance(); boolean b = s instanceof lib.Circle; s.area(); } catch (ReflectiveOperationException e) { throw new RuntimeException(e); }",
       withoutLog = Map(
         Precision.Class     -> Seq(row(circleArea, Reachable)),
         Precision.Method    -> Seq(row(circleArea, Reachable)),
-        Precision.MethodRta -> Seq(row(circleArea, Latent))
+        Precision.MethodRta -> Seq(row(circleArea, Reachable))
       ),
       withLog = Map(
         Precision.Class     -> Seq(row(circleArea, Reachable)),
         Precision.Method    -> Seq(row(circleArea, Reachable)),
-        Precision.MethodRta -> Seq(row(circleArea, Label.Reflective))
+        Precision.MethodRta -> Seq(row(circleArea, Reachable))
       ),
       failsAtRuntime = true
     )

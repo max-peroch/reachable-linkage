@@ -89,7 +89,8 @@ object Linkage {
     val conflicts = findings.map(toConflict(_, syms, locator, entryOf, names)).distinct
     val entries   = sources.map({ case (name, source) => EntryInfo(name, source.fingerprint.getOrElse("")) })
     val filtered  = request.conflictFilter(conflicts.asJava)
-    val warnings  = opened.errors ++ opened.boot.flatMap(_.problems) ++ logWarning(loaded, onClasspath)
+    val warnings  =
+      opened.errors ++ opened.boot.flatMap(_.problems) ++ logWarning(loaded, onClasspath) ++ demotionWarning(filtered.conflicts.asScala.count(_.demotedByRta))
     LinkageResult(filtered.conflicts, warnings.asJava, entries.asJava, filtered.effects)
   }
 
@@ -104,6 +105,17 @@ object Linkage {
     case CheckPrecision.METHOD     => Precision.Method
     case CheckPrecision.METHOD_RTA => Precision.MethodRta
   }
+
+  /** RTA calls a conflict latent when nothing it can see builds the class that would reach it: said, so it is not a silent drop. */
+  private def demotionWarning(count: Int): List[String] =
+    if (count == 0) Nil
+    else {
+      val noun = if (count == 1) "conflict" else "conflicts"
+      List(
+        s"METHOD_RTA left $count $noun latent that class hierarchy analysis reaches (demotedByRta): nothing the walk can see builds " +
+          "the class that would make them reachable, so a class built some other way would bring them back"
+      )
+    }
 
   /** A log from another program, or from a run that never reached the application, matches nothing. */
   private def logWarning(loaded: Set[String], onClasspath: String => Boolean): List[String] =
@@ -164,7 +176,8 @@ object Linkage {
         case Label.Reflective   => ConflictLabel.REFLECTIVE
         case Label.Deserialized => ConflictLabel.DESERIALIZED
       },
-      routeNames(f, syms, locator)
+      routeNames(f, syms, locator),
+      f.demotedByRta
     )
   }
 

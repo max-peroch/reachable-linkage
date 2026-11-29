@@ -182,6 +182,38 @@ class RtaSuite extends munit.FunSuite:
       cha = Seq(("app.Main", "lambda$run$0", Reachable)),
       rta = Seq(("app.Main", "lambda$run$0", Reachable)),
       failsAtRuntime = true
+    ),
+
+    // RTA would call Circle.area Latent, as it does for the same code without the load; the name is not a constant, so a class it names may be built.
+    Scenario(
+      "a class loaded by a name computed at run time makes RTA dispatch like CHA",
+      Map(shape, circle, square),
+      "lib.Shape s = new lib.Square(); s.area(); boolean c = s instanceof lib.Circle; " +
+        "try { Class.forName(System.getProperty(\"plugin\", \"lib.Square\")); } catch (ClassNotFoundException e) { }",
+      cha = Seq(row(circleArea, Reachable)),
+      rta = Seq(row(circleArea, Reachable)),
+      failsAtRuntime = false
+    ),
+
+    // The JDK finds the drivers in the service files and builds them: nothing the walk sees constructs them.
+    Scenario(
+      "a use of DriverManager makes RTA dispatch like CHA",
+      Map(shape, circle, square),
+      "lib.Shape s = new lib.Square(); s.area(); boolean c = s instanceof lib.Circle; java.sql.DriverManager.getDrivers();",
+      cha = Seq(row(circleArea, Reachable)),
+      rta = Seq(row(circleArea, Reachable)),
+      failsAtRuntime = false
+    ),
+
+    // A constant name is a root the walk follows, so nothing is lost and RTA keeps its precision.
+    Scenario(
+      "a class loaded by a constant name keeps RTA precise",
+      Map(shape, circle, square),
+      "lib.Shape s = new lib.Square(); s.area(); boolean c = s instanceof lib.Circle; " +
+        "try { Class.forName(\"lib.Square\"); } catch (ClassNotFoundException e) { }",
+      cha = Seq(row(circleArea, Reachable)),
+      rta = Seq(row(circleArea, Latent)),
+      failsAtRuntime = false
     )
   )
 

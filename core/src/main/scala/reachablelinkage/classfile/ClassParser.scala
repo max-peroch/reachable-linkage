@@ -16,7 +16,7 @@ private[reachablelinkage] object ClassParser {
   /** Bump this whenever what `parse` produces for the same bytes changes (a new `ClassInfo` field, a new kind of reference recorded, a different encoding). It
     * is written into every cached jar summary, so a bump makes every old summary stale instead of silently wrong.
     */
-  val Version: Int = 17
+  val Version: Int = 19
 
   /** Highest class file major version we accept: the newest one ASM reads (Java 28). */
   val MaxMajor: Int = Opcodes.V28
@@ -62,20 +62,24 @@ private[reachablelinkage] object ClassParser {
     // `.pkg.Class` constants, which only count if this class loads a class by name; and whether it does.
     private val fragments   = scala.collection.mutable.LinkedHashSet.empty[String]
     private var loadsByName = false
-    private val handlers    = new HandlerTracker
-    private val mpos        = new IntBuf
-    private val fpos        = new IntBuf
-    private val cpos        = new IntBuf
-    private var curMethod   = -1
-    private var curLine     = 0
+    // Whether the class builds instances of classes the walk cannot name (see `Probe.ComputedBuild`).
+    private var buildsByName = false
+    private val handlers     = new HandlerTracker
+    private val mpos         = new IntBuf
+    private val fpos         = new IntBuf
+    private val cpos         = new IntBuf
+    private var curMethod    = -1
+    private var curLine      = 0
     // The last string constant loaded in this method that no call has used up (a reflective member name).
     private var lastConst: String = null
     // The class literals (`Foo.class`) still on this method's operand stack, so a call can tell which are its arguments.
     private val literals = new LiteralStack
 
     /** The probes, and the fragments of class names this class builds if it loads a class by name at all. */
-    private def withFragments: ArrayBuffer[Probe] =
-      if (loadsByName && fragments.nonEmpty) probes ++ fragments.map(Probe.NameTail(_)) else probes
+    private def withFragments: ArrayBuffer[Probe] = {
+      val named = if (loadsByName && fragments.nonEmpty) probes ++ fragments.map(Probe.NameTail(_)) else probes
+      if (buildsByName) named :+ Probe.ComputedBuild else named
+    }
 
     def result: ClassInfo =
       new ClassInfo(
@@ -250,8 +254,10 @@ private[reachablelinkage] object ClassParser {
       override def visitMethodInsn(op: Int, owner: String, name: String, desc: String, itf: Boolean): Unit = {
         handlers.methodInsn(name)
         callTo(owner, name, desc, callOf(op == Opcodes.INVOKESTATIC), itf)
+        val argc = Type.getArgumentTypes(desc).length
+        // The name a class load is given is its first argument: a constant only if it is still a string constant on the stack, as it was pushed.
+        val nameIsConstant = ReflectionCalls.isClassLoad(owner, name) && literals.isStringAt(argc)
         if (!literals.isEmpty) {
-          val argc   = Type.getArgumentTypes(desc).length
           val pops   = if (op == Opcodes.INVOKESTATIC) argc else argc + 1
           val result = Type.getReturnType(desc)
           // A constructor leaves the new object under its arguments, and an object result stands for what it was given.
@@ -261,6 +267,8 @@ private[reachablelinkage] object ClassParser {
           }
         }
         if (ReflectionCalls.isClassLoad(owner, name)) loadsByName = true
+        // A class loaded under a name no constant gives, or providers the JDK builds by name: instances of classes the walk cannot name.
+        if ((ReflectionCalls.isClassLoad(owner, name) && !nameIsConstant) || ReflectionCalls.buildsProvidersByName(owner, name)) buildsByName = true
         if (lastConst != null && ReflectionCalls.isMemberLookup(owner, name)) probes += Probe.MethodName(lastConst)
         // Building a `MethodType` between the name and the lookup does not separate them.
         if (owner != "java/lang/invoke/MethodType") lastConst = null
@@ -302,7 +310,7 @@ private[reachablelinkage] object ClassParser {
             typeRef(t)
             if (t.getSort == Type.OBJECT) literals.push(cls(t.getInternalName)) else literals.effect(0, 1)
           case s: String =>
-            literals.effect(0, 1)
+            literals.push(LiteralStack.StringConstant)
             lastConst = s
             stringConstant(s)
           case _ => literals.effect(0, 1)

@@ -1,7 +1,7 @@
 package reachablelinkage.classfile
 
-/** The class literals (`Foo.class`) that are still on the operand stack, and how deep, so that a call can tell which of them are its arguments:
-  * `Props.create(Worker.class, a, b)` has the literal under two more values, and `register(A.class, B.class)` has them in a varargs array.
+/** The class literals (`Foo.class`) and string constants (`ldc "x"`) that are still on the operand stack, and how deep, so that a call can tell which of them
+  * are its arguments: `Props.create(Worker.class, a, b)` has the literal under two more values, and `register(A.class, B.class)` has them in a varargs array.
   *
   * Every instruction between the literal and the call reports how many values it pops and pushes; a literal that is popped by something that is not a call is
   * gone, one under the popped values only moves down. Whatever cannot be followed exactly (a `long` or `double` stack operation, `swap`, `dup_x1`, a jump or a
@@ -13,6 +13,17 @@ private[classfile] final class LiteralStack {
   private var n       = 0
 
   def isEmpty: Boolean = n == 0
+
+  /** Is a string constant the value `depth` places down from the top (1 is the top)? Not if it was combined, stored, or lost track of. */
+  def isStringAt(depth: Int): Boolean = {
+    var i     = 0
+    var found = false
+    while (i < n) {
+      if (classes(i) == LiteralStack.StringConstant && depths(i) == depth) found = true
+      i += 1
+    }
+    found
+  }
 
   /** Forgets every literal: the code is no longer a straight line, or an instruction is not modelled. */
   def clear(): Unit = n = 0
@@ -80,7 +91,8 @@ private[classfile] final class LiteralStack {
     var carried = List.empty[Int]
     var i       = 0
     while (i < n) {
-      if (depths(i) <= pops) {
+      // A string constant is a value to look at, not a class: it is not told to `record`, and it does not ride on a result.
+      if (depths(i) <= pops && classes(i) != LiteralStack.StringConstant) {
         record(classes(i))
         if (carry && !carried.contains(classes(i))) carried = classes(i) :: carried
       }
@@ -97,4 +109,10 @@ private[classfile] final class LiteralStack {
     }
     classes(n) = cls; depths(n) = depth; n += 1
   }
+}
+
+private[classfile] object LiteralStack {
+
+  /** Stands for a string constant where a class id would be: no class has a negative id. */
+  val StringConstant: Int = -2
 }

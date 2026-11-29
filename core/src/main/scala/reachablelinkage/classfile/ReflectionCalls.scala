@@ -8,6 +8,13 @@ private[reachablelinkage] object ReflectionCalls {
     (owner == "java/lang/Class" && (name == "getMethod" || name == "getDeclaredMethod")) ||
       (owner == "java/lang/invoke/MethodHandles$Lookup" && (name == "findVirtual" || name == "findStatic" || name == "findSpecial"))
 
+  /** A call into the JDK that builds instances of classes it finds by name: the `ServiceLoader` lookups, and the `DriverManager` calls that find a driver,
+    * which loads the drivers the service files list.
+    */
+  def buildsProvidersByName(owner: String, name: String): Boolean =
+    (owner == "java/sql/DriverManager" && (name == "getConnection" || name == "getDriver" || name == "getDrivers")) ||
+      (owner == "java/util/ServiceLoader" && name.startsWith("load"))
+
   /** A call that loads a class by the name it is given: `Class.forName`, `ClassLoader.loadClass`, a `Lookup.findClass`. */
   def isClassLoad(owner: String, name: String): Boolean =
     (owner == "java/lang/Class" && name == "forName") ||

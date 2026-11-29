@@ -1,0 +1,54 @@
+package reachablelinkage.api
+
+import java.nio.file.Path
+import scala.jdk.CollectionConverters.*
+
+import reachablelinkage.fixture.GoneLibrary
+import reachablelinkage.fixture.JavaFixture.compile
+
+/** What RTA turns latent that class hierarchy analysis reaches is said: the conflict says so, and the result has a warning that counts them. */
+class RtaDemotionSuite extends munit.FunSuite:
+
+  private val lib = Map(
+    "lib/Shape.java"  -> "package lib; public abstract class Shape { public abstract void area(); }",
+    "lib/Circle.java" -> "package lib; public class Circle extends Shape { public void area() { Gone.x(); } }",
+    "lib/Square.java" -> "package lib; public class Square extends Shape { public void area() { } }"
+  )
+
+  private def check(body: String, precision: CheckPrecision): LinkageResult =
+    val (v1, v2) = GoneLibrary.build(lib)
+    val app      = compile(Map("app/Main.java" -> s"package app; public class Main { public static void run() { $body } }"), Seq(v1))
+    Linkage.check(
+      LinkageRequest
+        .builder()
+        .withProjectClasses(java.util.List.of(app))
+        .withClasspath(java.util.List.of(ClasspathEntry("lib", v2)))
+        .withPrecision(precision)
+        .build()
+    )
+
+  private val neverBuilt = "lib.Shape s = new lib.Square(); s.area(); boolean c = s instanceof lib.Circle;"
+
+  test("a conflict RTA calls latent and class hierarchy analysis reaches is marked, and the result says how many") {
+    val result = check(neverBuilt, CheckPrecision.METHOD_RTA)
+    val found  = result.conflicts.asScala.toList
+    assertEquals(found.map(c => (c.label, c.demotedByRta)), List((ConflictLabel.LATENT, true)))
+    assert(result.warnings.asScala.exists(_.contains("left 1 conflict latent")), result.warnings.toString)
+  }
+
+  test("class hierarchy analysis reaches it, so nothing is marked and nothing is said") {
+    val result = check(neverBuilt, CheckPrecision.METHOD)
+    assertEquals(result.conflicts.asScala.map(c => (c.label, c.demotedByRta)).toList, List((ConflictLabel.REACHABLE, false)))
+    assertEquals(result.warnings.size, 0)
+  }
+
+  test("a conflict nothing reaches under either analysis is latent and not marked") {
+    val result = check("lib.Shape s = new lib.Square(); s.area();", CheckPrecision.METHOD_RTA)
+    assertEquals(result.conflicts.asScala.toList.map(c => (c.label, c.demotedByRta)), Nil)
+    assertEquals(result.warnings.size, 0)
+  }
+
+  test("a conflict that is reachable under RTA is not marked") {
+    val result = check("lib.Shape s = new lib.Circle(); s.area();", CheckPrecision.METHOD_RTA)
+    assertEquals(result.conflicts.asScala.toList.map(c => (c.label, c.demotedByRta)), List((ConflictLabel.REACHABLE, false)))
+  }

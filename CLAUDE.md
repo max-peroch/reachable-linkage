@@ -13,7 +13,7 @@ The code is in `core/`; the sbt plugin lives in its own repository (see "The sbt
 - **Dependencies:** ASM is the only runtime dependency (no scala-collection-compat either). missinglink-core is test-only (the parity oracle). Typelevel is fine in test and build.
 - **JVM floor:** the core runs on **Java 8 and later** (Scala 3.3 LTS, `-release:8`, `javac --release 8`); tests are compiled for 17. The facade enums are **Java sources**, because a Scala 3.3 enum extending
   `java.lang.Enum` hands a Java caller `null`. `OtherJavaSuite` runs the checker in a child JVM of the Java at `CHECK_JAVA_HOME` (skipped without it; CI sets it for 8 to 16 except 10).
-- **Precision and labels:** `Method` (CHA call graph) is the default, `Class` the compatibility view, `MethodRta` opt-in (it can silently miss an instance made by a route it cannot see). `Method` labels exactly
+- **Precision and labels:** `Method` (CHA call graph) is the default, `Class` the compatibility view, `MethodRta` opt-in (it follows only classes something builds; reached code that builds a class by a name computed at run time, or through `ServiceLoader` or `DriverManager`, makes it fall back to CHA, and a conflict it turns latent that CHA reaches is marked `demotedByRta` and counted in a warning). `Method` labels exactly
   the conflicts `Class` reports.
 - **No command-line entry point.** A caller uses `Linkage.check` or the bridge.
 - **Prior work:** the README credits spotify/missinglink, twitter-incubator/classpath-verifier and Google's Linkage Checker. NOTICE entries only for files actually adapted. Not a fork of any.
@@ -71,7 +71,7 @@ The plugin is a patched sbt-missinglink in its own repository (branch `reachable
 
 ## Known limits
 
-Computed class names; a class literal returned by one method and built by another (pass a class-load log through `loadedClasses`); `MethodRta` can miss an instance made by a route it cannot see; Windows and arm64
+Computed class names; a class literal returned by one method and built by another (pass a class-load log through `loadedClasses`); `MethodRta` can still miss an instance made by a route it does not model (`Unsafe.allocateInstance`, a native or JDK-internal factory); Windows and arm64
 are not tested.
 
 ## Testing notes

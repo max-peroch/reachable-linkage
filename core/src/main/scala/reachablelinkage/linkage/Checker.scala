@@ -74,7 +74,9 @@ object Checker {
       case Precision.Method    => Some(graphWith(Dispatch.Cha))
       case Precision.MethodRta => Some(graphWith(Dispatch.Rta))
     }
-    val probed = ProbedClasses.of(index, reachable, out)
+    // What RTA drops is told apart from what was never reachable: class hierarchy analysis is asked as well.
+    val chaGraph = if (precision == Precision.MethodRta) Some(graphWith(Dispatch.Cha)) else None
+    val probed   = ProbedClasses.of(index, reachable, out)
 
     // Unreached code breaks nothing, so Latent wins; then a handler (here or around every caller),
     // then a probe for the missing class; else the conflict stands.
@@ -89,7 +91,7 @@ object Checker {
         case _ => false
       })
 
-    def labelOf(f: Finding): Label =
+    def labelWith(graph: Option[MethodGraph])(f: Finding): Label =
       if (graph.exists(_.label(index, f) == Label.Latent) || neverNamed(f)) Label.Latent
       else if (Guarding.isGuarded(index, f, graph.fold(0)(_.inheritedGuard(index, f)))) Label.Guarded
       else
@@ -102,10 +104,14 @@ object Checker {
               case Reach.Deserialization => Label.Deserialized
             }
         }
+    def labelOf(f: Finding): Label     = labelWith(graph)(f)
+    def fails(l: Label): Boolean       = l == Label.Reachable || l == Label.Reflective
     def withRoute(f: Finding): Finding = {
-      val labelled = f.copy(label = labelOf(f))
-      val fails    = labelled.label == Label.Reachable || labelled.label == Label.Reflective
-      if (options.routes == Routes.Wanted && fails) labelled.copy(route = graph.fold(Vector.empty[RouteStep])(_.route(index, labelled))) else labelled
+      val label    = labelOf(f)
+      val demoted  = label == Label.Latent && chaGraph.exists(g => fails(labelWith(Some(g))(f)))
+      val labelled = f.copy(label = label, demotedByRta = demoted)
+      if (options.routes == Routes.Wanted && fails(labelled.label)) labelled.copy(route = graph.fold(Vector.empty[RouteStep])(_.route(index, labelled)))
+      else labelled
     }
     out.iterator.map(withRoute).toVector
   }
