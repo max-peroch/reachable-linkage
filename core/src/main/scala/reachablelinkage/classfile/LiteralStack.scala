@@ -36,6 +36,20 @@ private[classfile] final class LiteralStack {
     found
   }
 
+  /** The mark of the class load that produced the value `depth` places down from the top (see [[LiteralStack.markOf]]), or 0 if it is not one. */
+  def markAt(depth: Int): Int = {
+    var i     = 0
+    var found = 0
+    while (i < n) {
+      if (depths(i) == depth && classes(i) <= LiteralStack.FirstMark) found = classes(i)
+      i += 1
+    }
+    found
+  }
+
+  /** The value just pushed is the result of a class load, which `mark` tells apart from any other. */
+  def markTop(mark: Int): Unit = add(mark, 1)
+
   /** Forgets every literal: the code is no longer a straight line, or an instruction is not modelled. */
   def clear(): Unit = n = 0
 
@@ -102,8 +116,8 @@ private[classfile] final class LiteralStack {
     var carried = List.empty[Int]
     var i       = 0
     while (i < n) {
-      // A string constant is a value to look at, not a class: it is not told to `record`, and it does not ride on a result.
-      if (depths(i) <= pops && classes(i) != LiteralStack.StringConstant) {
+      // A string constant or a loaded-class mark is a value to look at, not a class: it is not told to `record`, and it does not ride on a result.
+      if (depths(i) <= pops && classes(i) >= 0) {
         record(classes(i))
         if (carry && !carried.contains(classes(i))) carried = classes(i) :: carried
       }
@@ -126,4 +140,13 @@ private[classfile] object LiteralStack {
 
   /** Stands for a string constant where a class id would be: no class has a negative id. */
   val StringConstant: Int = -2
+
+  /** The first of the marks that stand for the result of a class load, the n-th of a method (from 1) counting down from here. */
+  val FirstMark: Int = -3
+
+  /** The mark of the n-th class load of a method. */
+  def markOf(n: Int): Int = FirstMark - (n - 1)
+
+  /** Which class load a mark stands for. */
+  def loadOf(mark: Int): Int = FirstMark - mark + 1
 }

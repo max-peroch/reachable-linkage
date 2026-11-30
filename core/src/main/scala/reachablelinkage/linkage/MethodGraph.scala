@@ -1,6 +1,7 @@
 package reachablelinkage.linkage
 
 import java.util.BitSet
+import scala.collection.mutable.ArrayBuffer
 import scala.annotation.tailrec
 
 import reachablelinkage.classfile.{CallKind, CallRef, ClassInfo, Keys, Probe}
@@ -32,11 +33,13 @@ private[linkage] final class MethodGraph private (
     reflectedNames: BitSet,
     routeParents: Array[Int],
     nodeRanges: MethodGraph.NodeRanges,
-    degradedAt: ClassId
+    computedBuilders: Vector[ClassId]
 ) {
 
-  /** The class whose computed build made RTA dispatch like CHA, when it did. */
-  def degradedBy: Option[ClassId] = if (degradedAt.isNone) None else Some(degradedAt)
+  /** The reached classes that build an instance of a class by a name computed at run time, in the order they were reached. The first made RTA dispatch like
+    * CHA; the rest are why it could not be narrowed again. Empty under CHA, which does not care.
+    */
+  def degradedBy: Vector[ClassId] = computedBuilders
 
   def classReached(c: ClassId): Boolean = c.value >= 0 && reachedClasses.get(c.value)
 
@@ -238,7 +241,7 @@ private[linkage] object MethodGraph {
       b.reflectedNames,
       if (routes == Routes.Wanted) b.routeParents() else new Array[Int](0),
       if (routes == Routes.Wanted) b.nodeRanges() else NoRanges,
-      b.degradedAt
+      b.computedBuilders.toVector
     )
   }
 
@@ -679,16 +682,15 @@ private[linkage] object MethodGraph {
     // instances of classes the walk cannot name: from there every reached class may be the one a call lands in, as under CHA.
     private var rta = dispatch == Dispatch.Rta
 
-    // The class whose computed build ended RTA, for the report.
-    var degradedAt: ClassId = ClassId.None
+    // Every reached class that builds by a computed name while RTA is asked for, for the report.
+    val computedBuilders = ArrayBuffer.empty[ClassId]
 
     /** Reached code builds an instance of a class it does not name (see `Probe.ComputedBuild`): RTA no longer knows what exists, so every class reached so far
       * dispatches, and so does each one reached from here on.
       */
-    private def fallBackToCha(cause: ClassId): Unit =
+    private def fallBackToCha(): Unit =
       if (rta) {
         rta = false
-        degradedAt = cause
         @tailrec def each(c: Int): Unit =
           if (c >= 0) {
             if (!instantiated.get(c)) index.get(ClassId(c)) match {
@@ -716,8 +718,10 @@ private[linkage] object MethodGraph {
       // Under CHA a reached class dispatches; under RTA it waits until something instantiates it.
       if (!rta) becomeDispatchable(c, info)
       // After the class is registered under RTA's rule, so the fallback registers it once: it is among the reached classes the fallback goes through.
-      if (rta && info.probes.contains(Probe.ComputedBuild)) fallBackToCha(c)
-      else if (rta && info.probes.contains(Probe.ProviderBuild)) buildEveryProvider()
+      if (dispatch == Dispatch.Rta && info.probes.contains(Probe.ComputedBuild)) {
+        computedBuilders += c
+        fallBackToCha()
+      } else if (rta && info.probes.contains(Probe.ProviderBuild)) buildEveryProvider()
     }
 
     /** Reached code asks the JDK for providers of a service it names by a class literal or a computed value: any provider the classpath lists may be built, and

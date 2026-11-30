@@ -15,6 +15,11 @@ private[reachablelinkage] object ReflectionCalls {
     (owner == "java/sql/DriverManager" && (name == "getConnection" || name == "getDriver" || name == "getDrivers")) ||
       (owner == "java/util/ServiceLoader" && name.startsWith("load"))
 
+  /** A call on a `Class` that only reads it: its name, or a resource beside it. It does not build an instance of the class. */
+  def isClassRead(owner: String, name: String): Boolean =
+    owner == "java/lang/Class" &&
+      (name == "getResource" || name == "getResourceAsStream" || name == "getName" || name == "getSimpleName" || name == "getTypeName" || name == "getPackage")
+
   /** `Class.getName()`: on a class literal it gives a constant. */
   def isClassGetName(owner: String, name: String, desc: String): Boolean =
     owner == "java/lang/Class" && name == "getName" && desc == "()Ljava/lang/String;"

@@ -15,9 +15,9 @@ class RtaDemotionSuite extends munit.FunSuite:
     "lib/Square.java" -> "package lib; public class Square extends Shape { public void area() { } }"
   )
 
-  private def check(body: String, precision: CheckPrecision): LinkageResult =
+  private def check(body: String, precision: CheckPrecision, more: Map[String, String] = Map.empty): LinkageResult =
     val (v1, v2) = GoneLibrary.build(lib)
-    val app      = compile(Map("app/Main.java" -> s"package app; public class Main { public static void run() { $body } }"), Seq(v1))
+    val app      = compile(Map("app/Main.java" -> s"package app; public class Main { public static void run() { $body } }") ++ more, Seq(v1))
     Linkage.check(
       LinkageRequest
         .builder()
@@ -67,4 +67,17 @@ class RtaDemotionSuite extends munit.FunSuite:
     val providers = "java.util.ServiceLoader.load(Runnable.class); try { java.sql.DriverManager.getDrivers(); } catch (Exception e) { }"
     assertEquals(degradations(check(neverBuilt + providers, CheckPrecision.METHOD_RTA)), Nil)
     assertEquals(degradations(check(neverBuilt + computed, CheckPrecision.METHOD)), Nil)
+  }
+
+  test("every reached class that builds by a computed name is listed, and one that only reads the class it loads is not") {
+    val second =
+      "app/Second.java" -> "package app; public class Second { public static void f() { try { Class.forName(System.getProperty(\"b\")); } catch (ClassNotFoundException e) { } } }"
+    val quiet =
+      "app/Quiet.java" -> "package app; public class Quiet { public static Object f(String n) throws Exception { return Class.forName(n).getResourceAsStream(\"x\"); } }"
+    val body   = neverBuilt + computed + " app.Second.f(); try { app.Quiet.f(\"x\"); } catch (Exception e) { }"
+    val result = check(body, CheckPrecision.METHOD_RTA, Map(second, quiet))
+    val said   = degradations(result)
+    assertEquals(said.size, 1)
+    assert(said.head.contains("(2 reached classes do: app.Main, app.Second)"), said.head)
+    assert(!said.head.contains("app.Quiet"), said.head)
   }

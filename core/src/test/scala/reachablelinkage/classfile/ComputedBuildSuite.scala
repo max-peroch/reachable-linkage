@@ -25,6 +25,11 @@ class ComputedBuildSuite extends munit.FunSuite:
     "p/LiteralName.java" -> "package p; public class LiteralName { static Object f() throws Exception { return Class.forName(Other.class.getName()); } }",
     "p/LiteralNameThree.java" -> "package p; public class LiteralNameThree { static Object f(ClassLoader l) throws Exception { return Class.forName(Other.class.getName(), true, l); } }",
     "p/Described.java" -> "package p; public class Described { static String d(Class<?> c) { return c.getName(); } static Object f() throws Exception { return Class.forName(d(Other.class)); } }",
+    "p/ResourceOnly.java" -> "package p; public class ResourceOnly { static Object f(String name) throws Exception { return Class.forName(name).getResourceAsStream(\"x\"); } }",
+    "p/NameOnly.java" -> "package p; public class NameOnly { static Object f(String name) throws Exception { return Class.forName(name).getName(); } }",
+    "p/Builds.java" -> "package p; public class Builds { static Object f(String name) throws Exception { return Class.forName(name).getDeclaredConstructor().newInstance(); } }",
+    "p/Stored.java" -> "package p; public class Stored { static Object f(String name) throws Exception { Class<?> c = Class.forName(name); c.getResource(\"x\"); return c.getDeclaredConstructor().newInstance(); } }",
+    "p/Mixed.java" -> "package p; public class Mixed { static Object f(String a, String b) throws Exception { Object r = Class.forName(a).getResource(\"x\"); return Class.forName(b).getDeclaredConstructor().newInstance(); } }",
     "p/Other.java" -> "package p; public class Other { }",
     "p/Plain.java" -> "package p; public class Plain { static String f(String s) { return s + \"p.Other\"; } }"
   )
@@ -65,6 +70,17 @@ class ComputedBuildSuite extends munit.FunSuite:
     assert(!computed("LiteralNameThree"))
     assert(probed("LiteralName", Probe.ClassName("p/Other")))
     assert(computed("Described"))
+  }
+
+  test("a class loaded under a computed name that is only read (its resources, its name) builds nothing") {
+    assert(!computed("ResourceOnly"))
+    assert(!computed("NameOnly"))
+  }
+
+  test("a class loaded under a computed name that is built, kept for later, or one of two loads of which one builds, counts") {
+    assert(computed("Builds"))
+    assert(computed("Stored"))
+    assert(computed("Mixed"))
   }
 
   test("a class that loads nothing by name does not count") {

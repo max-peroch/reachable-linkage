@@ -117,7 +117,7 @@ object Checker {
       if (options.routes == Routes.Wanted && fails(labelled.label)) labelled.copy(route = graph.fold(Vector.empty[RouteStep])(_.route(index, labelled)))
       else labelled
     }
-    Analysis(out.iterator.map(withRoute).toVector, graph.flatMap(_.degradedBy))
+    Analysis(out.iterator.map(withRoute).toVector, graph.fold(Vector.empty[ClassId])(_.degradedBy))
   }
 
   /** A listed provider that is not on the classpath fails the moment its service is iterated, so it counts exactly when the service would have its providers

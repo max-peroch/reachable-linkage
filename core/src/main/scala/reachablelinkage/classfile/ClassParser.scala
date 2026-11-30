@@ -16,7 +16,7 @@ private[reachablelinkage] object ClassParser {
   /** Bump this whenever what `parse` produces for the same bytes changes (a new `ClassInfo` field, a new kind of reference recorded, a different encoding). It
     * is written into every cached jar summary, so a bump makes every old summary stale instead of silently wrong.
     */
-  val Version: Int = 21
+  val Version: Int = 22
 
   /** Highest class file major version we accept: the newest one ASM reads (Java 28). */
   val MaxMajor: Int = Opcodes.V28
@@ -63,7 +63,10 @@ private[reachablelinkage] object ClassParser {
     private val fragments   = scala.collection.mutable.LinkedHashSet.empty[String]
     private var loadsByName = false
     // Whether the class builds instances of classes the walk cannot name (see `Probe.ComputedBuild`).
-    private var buildsByName = false
+    // The class loads under a name no constant gives, in the order the code has them, and which of their results only a read of the class used.
+    private var computedLoads         = 0
+    private val readOnlyLoads         = new java.util.BitSet()
+    private def buildsByName: Boolean = computedLoads > readOnlyLoads.cardinality
     // Whether the class asks the JDK for providers (`ServiceLoader`, `DriverManager`).
     private var buildsProviders = false
     private val handlers        = new HandlerTracker
@@ -262,6 +265,11 @@ private[reachablelinkage] object ClassParser {
         val literalName = if (ReflectionCalls.isClassGetName(owner, name, desc)) literals.classAt(1) else -1
         // The name a class load is given is its first argument: a constant only if it is still a string constant on the stack, as it was pushed.
         val nameIsConstant = ReflectionCalls.isClassLoad(owner, name) && literals.isStringAt(argc)
+        // A call that only reads a class a computed name loaded (its resources, its name) builds nothing.
+        if (ReflectionCalls.isClassRead(owner, name)) {
+          val mark = literals.markAt(argc + 1)
+          if (mark != 0) readOnlyLoads.set(LiteralStack.loadOf(mark))
+        }
         if (!literals.isEmpty) {
           val pops   = if (op == Opcodes.INVOKESTATIC) argc else argc + 1
           val result = Type.getReturnType(desc)
@@ -275,7 +283,10 @@ private[reachablelinkage] object ClassParser {
         if (literalName >= 0) nameOfLiteral(literalName)
         if (ReflectionCalls.isClassLoad(owner, name)) loadsByName = true
         // A class loaded under a name no constant gives: an instance of a class the walk cannot name.
-        if (ReflectionCalls.isClassLoad(owner, name) && !nameIsConstant) buildsByName = true
+        if (ReflectionCalls.isClassLoad(owner, name) && !nameIsConstant) {
+          computedLoads += 1
+          literals.markTop(LiteralStack.markOf(computedLoads))
+        }
         // Providers the JDK builds by name are the ones the classpath lists.
         if (ReflectionCalls.buildsProvidersByName(owner, name)) buildsProviders = true
         if (lastConst != null && ReflectionCalls.isMemberLookup(owner, name)) probes += Probe.MethodName(lastConst)
