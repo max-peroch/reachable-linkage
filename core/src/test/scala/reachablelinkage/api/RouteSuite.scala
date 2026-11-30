@@ -61,3 +61,31 @@ class RouteSuite extends munit.FunSuite:
     assert(refused.containsKey("error"), refused.toString)
     assert(!refused.containsKey("conflicts"), refused.toString)
   }
+
+  private val shapes = Map(
+    "lib/Shape.java"  -> "package lib; public abstract class Shape { public abstract void area(); }",
+    "lib/Circle.java" -> "package lib; public class Circle extends Shape { public void area() { Gone.x(); } }",
+    "lib/Square.java" -> "package lib; public class Square extends Shape { public void area() { } }"
+  )
+
+  private def shapeRoute(body: String, precision: CheckPrecision): List[String] =
+    val (v1, v2) = GoneLibrary.build(shapes)
+    val app      = compile(Map("app/Main.java" -> s"package app; public class Main { public static void run() { $body } }"), Seq(v1))
+    val request  = LinkageRequest
+      .builder()
+      .withProjectClasses(java.util.List.of(app))
+      .withClasspath(java.util.List.of(ClasspathEntry("lib", v2)))
+      .withScope(CheckScope.App)
+      .withPrecision(precision)
+      .withRoutes(true)
+      .build()
+    Linkage.check(request).conflicts.asScala.filter(_.label == ConflictLabel.REACHABLE).head.route.asScala.toList
+
+  test("a step that is one of several possible targets of a virtual call says so, and a step that is the only target does not") {
+    val body = "lib.Shape s = new lib.Circle(); s = new lib.Square(); s.area();"
+    assertEquals(
+      shapeRoute(body, CheckPrecision.METHOD),
+      List("app.Main.run", "lib.Circle.area  [one of 2 possible targets of the call]")
+    )
+    assertEquals(shapeRoute("lib.Shape s = new lib.Circle(); s.area();", CheckPrecision.METHOD_RTA), List("app.Main.run", "lib.Circle.area"))
+  }

@@ -32,6 +32,7 @@ private[linkage] final class MethodGraph private (
     provenance: Provenance,
     reflectedNames: BitSet,
     routeParents: Array[Int],
+    routeWidths: Array[Int],
     nodeRanges: MethodGraph.NodeRanges,
     computedBuilders: Vector[ClassId]
 ) {
@@ -137,7 +138,7 @@ private[linkage] final class MethodGraph private (
     else {
       val node = base.intValue + holder
       if (node >= routeParents.length || routeParents(node) == MethodGraph.Unreached) Vector.empty
-      else nodesTo(node, Nil).flatMap(stepOfNode(index, _)).toVector
+      else nodesTo(node, Nil).flatMap(n => stepOfNode(index, n).map(_.copy(alternatives = routeWidths(n)))).toVector
     }
   }
 
@@ -241,6 +242,7 @@ private[linkage] object MethodGraph {
       b.provenance,
       b.reflectedNames,
       if (routes == Routes.Wanted) b.routeParents() else new Array[Int](0),
+      if (routes == Routes.Wanted) b.routeWidths() else new Array[Int](0),
       if (routes == Routes.Wanted) b.nodeRanges() else NoRanges,
       b.computedBuilders.toVector
     )
@@ -297,6 +299,7 @@ private[linkage] object MethodGraph {
     private val edgeFrom = new IntList
     private val edgeTo   = new IntList
     private val edgeMask = new IntList
+    private val slots    = new BitSet
 
     private def key(name: String, desc: String): Long = Keys.of(syms.nameId(name).value, syms.descId(desc).value)
 
@@ -956,6 +959,7 @@ private[linkage] object MethodGraph {
       if (existing >= 0) existing
       else {
         val slot = newNode()
+        slots.set(slot)
         table.put(k, slot)
         found match {
           case Resolution.Found(declaring, member) => reachVia(slot, 0, declaring, member)
@@ -1042,6 +1046,36 @@ private[linkage] object MethodGraph {
         }
       visit(0, seed(roots.nextSetBit(0), 0))
       parent
+    }
+
+    /** For every node, how many different methods with a body the call that led to it could have landed in: the distinct targets of the join of a virtual call
+      * when that is its route parent, 1 for any other node.
+      */
+    def routeWidths(): Array[Int] = {
+      val parent                      = routeParents()
+      val (start, order)              = adjacency()
+      val ranges                      = nodeRanges()
+      def hasBody(node: Int): Boolean = {
+        val found = java.util.Arrays.binarySearch(ranges.starts, node)
+        val at    = if (found >= 0) found else -found - 2
+        at >= 0 && {
+          val methods = index.get(ClassId(ranges.classes(at))).methods
+          val method  = node - ranges.starts(at)
+          method < methods.length && !methods(method).access.has(Abstract)
+        }
+      }
+      def targets(slot: Int): Int =
+        (start(slot) until start(slot + 1)).iterator.map(k => edgeTo(order(k))).filter(hasBody).toSet.size
+      val widths = new Array[Int](parent.length)
+      java.util.Arrays.fill(widths, 1)
+      val byParent = scala.collection.mutable.HashMap.empty[Int, Int]
+      var v        = 0
+      while (v < parent.length) {
+        val p = parent(v)
+        if (p >= 0 && slots.get(p)) widths(v) = byParent.getOrElseUpdate(p, targets(p))
+        v += 1
+      }
+      widths
     }
 
     def solveGuards(): Array[Int] = {

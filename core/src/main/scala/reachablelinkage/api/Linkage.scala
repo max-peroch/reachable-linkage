@@ -192,7 +192,10 @@ object Linkage {
     )
   }
 
-  /** The route as `pkg.Class.method`, with the class and method of each step. */
+  /** The route as `pkg.Class.method`, with the class and method of each step; a step the program chose among several possible ones says how many. */
   private def routeNames(f: Finding, syms: Symbols, locator: Locator): java.util.List[String] =
-    f.route.map(step => dot(syms.className(step.inClass)) + "." + locator.methodNameOf(step.inClass, step.method)).asJava
+    f.route.map { step =>
+      val name = dot(syms.className(step.inClass)) + "." + locator.methodNameOf(step.inClass, step.method)
+      if (step.alternatives > 1) s"$name  [one of ${step.alternatives} possible targets of the call]" else name
+    }.asJava
 }
