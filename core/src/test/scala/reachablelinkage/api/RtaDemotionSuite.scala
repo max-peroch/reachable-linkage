@@ -73,7 +73,7 @@ class RtaDemotionSuite extends munit.FunSuite:
     val second =
       "app/Second.java" -> "package app; public class Second { public static void f() { try { Class.forName(System.getProperty(\"b\")); } catch (ClassNotFoundException e) { } } }"
     val quiet =
-      "app/Quiet.java" -> "package app; public class Quiet { public static Object f(String n) throws Exception { return Class.forName(n).getResourceAsStream(\"x\"); } }"
+      "app/Quiet.java" -> "package app; public class Quiet { public static Object f(String n) throws Exception { return Thread.currentThread().getContextClassLoader().loadClass(n).getResourceAsStream(\"x\"); } }"
     val body   = neverBuilt + computed + " app.Second.f(); try { app.Quiet.f(\"x\"); } catch (Exception e) { }"
     val result = check(body, CheckPrecision.METHOD_RTA, Map(second, quiet))
     val said   = degradations(result)

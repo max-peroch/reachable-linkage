@@ -16,7 +16,7 @@ private[reachablelinkage] object ClassParser {
   /** Bump this whenever what `parse` produces for the same bytes changes (a new `ClassInfo` field, a new kind of reference recorded, a different encoding). It
     * is written into every cached jar summary, so a bump makes every old summary stale instead of silently wrong.
     */
-  val Version: Int = 22
+  val Version: Int = 23
 
   /** Highest class file major version we accept: the newest one ASM reads (Java 28). */
   val MaxMajor: Int = Opcodes.V28
@@ -239,6 +239,7 @@ private[reachablelinkage] object ClassParser {
       private def valueEffect(op: Int): Unit = {
         import Opcodes._
         if (op == NOP) ()
+        else if (op == ICONST_0) literals.push(LiteralStack.FalseConstant)
         else if (op >= ACONST_NULL && op <= DCONST_1) literals.effect(0, 1)
         else if (op >= IALOAD && op <= SALOAD) literals.effect(2, 1)
         else if (op == AASTORE) literals.arrayStore()
@@ -265,6 +266,8 @@ private[reachablelinkage] object ClassParser {
         val literalName = if (ReflectionCalls.isClassGetName(owner, name, desc)) literals.classAt(1) else -1
         // The name a class load is given is its first argument: a constant only if it is still a string constant on the stack, as it was pushed.
         val nameIsConstant = ReflectionCalls.isClassLoad(owner, name) && literals.isStringAt(argc)
+        // Whether the `initialize` argument of a three-argument `Class.forName` is the constant `false`, read before the call takes its arguments off the stack.
+        val initializeIsFalse = literals.isFalseAt(argc - 1)
         // A call that only reads a class a computed name loaded (its resources, its name) builds nothing.
         if (ReflectionCalls.isClassRead(owner, name)) {
           val mark = literals.markAt(argc + 1)
@@ -285,7 +288,8 @@ private[reachablelinkage] object ClassParser {
         // A class loaded under a name no constant gives: an instance of a class the walk cannot name.
         if (ReflectionCalls.isClassLoad(owner, name) && !nameIsConstant) {
           computedLoads += 1
-          literals.markTop(LiteralStack.markOf(computedLoads))
+          // Only a load that runs no initialiser can be a read of the class: initialising it runs code of a class nothing names.
+          if (!ReflectionCalls.initializes(owner, name, argc, initializeIsFalse)) literals.markTop(LiteralStack.markOf(computedLoads))
         }
         // Providers the JDK builds by name are the ones the classpath lists.
         if (ReflectionCalls.buildsProvidersByName(owner, name)) buildsProviders = true

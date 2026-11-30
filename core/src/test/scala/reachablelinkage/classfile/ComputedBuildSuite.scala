@@ -26,7 +26,9 @@ class ComputedBuildSuite extends munit.FunSuite:
     "p/LiteralNameThree.java" -> "package p; public class LiteralNameThree { static Object f(ClassLoader l) throws Exception { return Class.forName(Other.class.getName(), true, l); } }",
     "p/Described.java" -> "package p; public class Described { static String d(Class<?> c) { return c.getName(); } static Object f() throws Exception { return Class.forName(d(Other.class)); } }",
     "p/ResourceOnly.java" -> "package p; public class ResourceOnly { static Object f(String name) throws Exception { return Class.forName(name).getResourceAsStream(\"x\"); } }",
-    "p/NameOnly.java" -> "package p; public class NameOnly { static Object f(String name) throws Exception { return Class.forName(name).getName(); } }",
+    "p/LoaderRead.java" -> "package p; public class LoaderRead { static Object f(ClassLoader l, String name) throws Exception { return l.loadClass(name).getResourceAsStream(\"x\"); } }",
+    "p/NameOnly.java" -> "package p; public class NameOnly { static Object f(ClassLoader l, String name) throws Exception { return Class.forName(name, false, l).getName(); } }",
+    "p/InitializingName.java" -> "package p; public class InitializingName { static Object f(ClassLoader l, String name) throws Exception { return Class.forName(name, true, l).getName(); } }",
     "p/Builds.java" -> "package p; public class Builds { static Object f(String name) throws Exception { return Class.forName(name).getDeclaredConstructor().newInstance(); } }",
     "p/Stored.java" -> "package p; public class Stored { static Object f(String name) throws Exception { Class<?> c = Class.forName(name); c.getResource(\"x\"); return c.getDeclaredConstructor().newInstance(); } }",
     "p/Mixed.java" -> "package p; public class Mixed { static Object f(String a, String b) throws Exception { Object r = Class.forName(a).getResource(\"x\"); return Class.forName(b).getDeclaredConstructor().newInstance(); } }",
@@ -72,9 +74,14 @@ class ComputedBuildSuite extends munit.FunSuite:
     assert(computed("Described"))
   }
 
-  test("a class loaded under a computed name that is only read (its resources, its name) builds nothing") {
-    assert(!computed("ResourceOnly"))
+  test("a class loaded under a computed name without running its initialiser, and only read (its resources, its name), builds nothing") {
+    assert(!computed("LoaderRead"))
     assert(!computed("NameOnly"))
+  }
+
+  test("a load that runs the initialiser counts even if the class is only read: the initialiser is code nothing names") {
+    assert(computed("ResourceOnly"))
+    assert(computed("InitializingName"))
   }
 
   test("a class loaded under a computed name that is built, kept for later, or one of two loads of which one builds, counts") {

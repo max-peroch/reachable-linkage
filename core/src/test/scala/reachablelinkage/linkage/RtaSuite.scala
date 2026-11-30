@@ -195,6 +195,28 @@ class RtaSuite extends munit.FunSuite:
       failsAtRuntime = false
     ),
 
+    // The initialiser of a class loaded by a computed name runs, so reading the class afterwards does not make the load harmless.
+    Scenario(
+      "a computed Class.forName that is only read still runs an initialiser, so RTA dispatches like CHA",
+      Map(shape, circle, square),
+      "lib.Shape s = new lib.Square(); s.area(); boolean c = s instanceof lib.Circle; " +
+        "try { Class.forName(System.getProperty(\"plugin\", \"lib.Square\")).getResourceAsStream(\"x\"); } catch (ClassNotFoundException e) { }",
+      cha = Seq(row(circleArea, Reachable)),
+      rta = Seq(row(circleArea, Reachable)),
+      failsAtRuntime = false
+    ),
+
+    // `loadClass` runs no initialiser: reading the class builds nothing, so RTA keeps its precision.
+    Scenario(
+      "a computed loadClass that is only read keeps RTA precise",
+      Map(shape, circle, square),
+      "lib.Shape s = new lib.Square(); s.area(); boolean c = s instanceof lib.Circle; " +
+        "try { Main.class.getClassLoader().loadClass(System.getProperty(\"plugin\", \"lib.Square\")).getResourceAsStream(\"x\"); } catch (ClassNotFoundException e) { }",
+      cha = Seq(row(circleArea, Reachable)),
+      rta = Seq(row(circleArea, Latent)),
+      failsAtRuntime = false
+    ),
+
     // The JDK builds the drivers the service files list and no others, so a use of DriverManager does not open RTA up to classes nothing lists.
     Scenario(
       "a use of DriverManager keeps RTA precise",

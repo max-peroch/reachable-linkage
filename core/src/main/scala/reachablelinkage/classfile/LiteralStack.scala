@@ -36,6 +36,17 @@ private[classfile] final class LiteralStack {
     found
   }
 
+  /** Is the constant `false` the value `depth` places down from the top? Not if it was combined, stored, or lost track of. */
+  def isFalseAt(depth: Int): Boolean = {
+    var i     = 0
+    var found = false
+    while (i < n) {
+      if (classes(i) == LiteralStack.FalseConstant && depths(i) == depth) found = true
+      i += 1
+    }
+    found
+  }
+
   /** The mark of the class load that produced the value `depth` places down from the top (see [[LiteralStack.markOf]]), or 0 if it is not one. */
   def markAt(depth: Int): Int = {
     var i     = 0
@@ -142,7 +153,10 @@ private[classfile] object LiteralStack {
   val StringConstant: Int = -2
 
   /** The first of the marks that stand for the result of a class load, the n-th of a method (from 1) counting down from here. */
-  val FirstMark: Int = -3
+  val FirstMark: Int = -4
+
+  /** Stands for the constant `false` (`iconst_0`), where a flag such as `Class.forName`'s `initialize` is read. */
+  val FalseConstant: Int = -3
 
   /** The mark of the n-th class load of a method. */
   def markOf(n: Int): Int = FirstMark - (n - 1)
