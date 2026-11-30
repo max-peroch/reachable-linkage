@@ -66,11 +66,11 @@ autoconfiguration, Jackson `@JsonCreator`, reflection by constant name).
 java -Xlog:class+load:file=run.log -jar app.jar     # Java 8: -verbose:class
 ```
 
-Parse the log with `ClassLoadLog.parse(path)` and pass its `classes` to `LinkageRequest.withLoadedClasses` (the bridge key is `classLoadLog`; the sbt plugin does not expose it). Every class the run loaded counts as used, which covers what no static analysis can see (classes loaded by a name from a config file).
+Parse the log with `ClassLoadLog.parse(path)` and pass its `classes` to `LinkageRequest.withLoadedClasses` (the bridge key is `classLoadLog`; the sbt plugin's setting is `missinglinkClassLoadLog`). Every class the run loaded counts as used, which covers what no static analysis can see (classes loaded by a name from a config file).
 
 ## Precision
 
-`METHOD` is the default (follows the call graph and labels each conflict); `CLASS` is what missinglink does; `METHOD_RTA` also only follows calls into classes that are built. A build fails on `REACHABLE` and `REFLECTIVE` (reached only through a framework or reflection rule) conflicts by default; `FailOn.DIRECT` fails on `REACHABLE` only.
+`METHOD` is the default (follows the call graph and labels each conflict); `CLASS` is what missinglink does; `METHOD_RTA` also only follows calls into classes that are built (reached code that builds a class by a name computed at run time makes it dispatch like `METHOD`, unless a class-load log says which classes were built; the result's notes name the classes that cause it). A build fails on `REACHABLE` and `REFLECTIVE` (reached only through a framework or reflection rule) conflicts by default; `FailOn.DIRECT` fails on `REACHABLE` only.
 
 ## Your own frameworks
 
@@ -93,7 +93,7 @@ keep-classes-named-in   reference.conf            # a framework loads the classe
 ## Use
 
 The core is a JVM library: `Linkage.check(LinkageRequest)` returns the conflicts. It runs on Java 8 or later. The sbt plugin (sbt 1 and sbt 2) keeps
-sbt-missinglink's tasks and settings and adds `missinglinkPrecision` (`Method` follows the call graph, `Class` is the old behaviour).
+sbt-missinglink's tasks and settings and adds `missinglinkPrecision` (`MethodRta`, the plugin's default, and `Method` follow the call graph; `Class` is the old behaviour).
 
 ## Prior work
 

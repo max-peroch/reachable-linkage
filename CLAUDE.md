@@ -62,7 +62,7 @@ Concept-named packages under `reachablelinkage`, never `core`/`util`/`common`; o
 The plugin is a patched sbt-missinglink in its own repository (branch `reachable-linkage-engine`), for **sbt 1 (Scala 2.12) and sbt 2 (Scala 3)**; keep its LICENSE/NOTICE.
 
 - **Engine as a dependency:** `reachable-linkage-core_2.12` on sbt 1 and `_3` on sbt 2, called directly through `LinkageBridge.check(Map): Map`; the version is in the plugin's `build.sbt`.
-- **Settings:** sbt-missinglink's names and defaults, plus `missinglinkPrecision`, `missinglinkKeepRulesFile`, `missinglinkClassLoadLog`, `missinglinkCacheDirectory`. `missinglinkScanDependencies` is the one switch for scope: false (default) starts
+- **Settings:** sbt-missinglink's names and defaults, plus `missinglinkPrecision` (default `MethodRta`; the core defaults to `Method`), `missinglinkKeepRulesFile`, `missinglinkClassLoadLog`, `missinglinkCacheDirectory`. `missinglinkScanDependencies` is the one switch for scope: false (default) starts
   from the project's classes and fails on conflicts they reach; true starts from every class, fails on every conflict, and implies `Class` precision unless `missinglinkPrecision` is set. `Class` precision is the old
   sbt-missinglink behaviour and shows only the three kinds it reports.
 - **No sbt 2 task caching:** `missinglinkCheck` is `@transient`; the class directory and rules file are unhashed paths, so a cache hit could return a stale "no conflicts".
