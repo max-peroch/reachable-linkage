@@ -110,12 +110,12 @@ object Linkage {
 
   /** A computed class name in reached code ends RTA's precision: said, so a run that changes nothing from `METHOD` is not a mystery. */
   private def degradationNote(causes: Vector[String]): List[String] =
-    if (causes.isEmpty) Nil
-    else
+    causes.headOption.fold(List.empty[String]) { first =>
       List(
-        s"METHOD_RTA dispatched like METHOD from ${causes.head} on: it builds a class by a name computed at run time, so any class on the classpath may be built " +
+        s"METHOD_RTA dispatched like METHOD from $first on: it builds a class by a name computed at run time, so any class on the classpath may be built " +
           s"(${causes.length} reached ${if (causes.length == 1) "class does" else "classes do"}: ${causes.sorted.mkString(", ")})"
       )
+    }
 
   /** RTA calls a conflict latent when nothing it can see builds the class that would reach it: said, so it is not a silent drop. */
   private def demotionWarning(count: Int): List[String] =

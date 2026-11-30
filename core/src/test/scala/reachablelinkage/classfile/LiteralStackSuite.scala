@@ -102,3 +102,12 @@ class LiteralStackSuite extends munit.FunSuite:
     assertEquals(recorded(s, 2, 1, carry = true), List(3, 3), "both copies were popped, and each is told of")
     assertEquals(recorded(s, 1, 0), List(3), "but the result carries it once")
   }
+
+  test("the constants and the load marks never share a value, and no mark is a class id") {
+    val constants = Seq(LiteralStack.StringConstant, LiteralStack.FalseConstant)
+    val marks     = (1 to 50).map(LiteralStack.markOf)
+    assertEquals((constants ++ marks).distinct.size, constants.size + marks.size)
+    assert((constants ++ marks).forall(_ < 0))
+    assert(marks.forall(_ <= LiteralStack.FirstMark) && constants.forall(_ > LiteralStack.FirstMark))
+    assertEquals(marks.map(LiteralStack.loadOf), 1 to 50)
+  }

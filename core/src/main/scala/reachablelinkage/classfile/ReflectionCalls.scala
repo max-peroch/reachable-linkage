@@ -18,7 +18,7 @@ private[reachablelinkage] object ReflectionCalls {
   /** Does the class load run the class's static initialiser? `Class.forName(name)` and `forName(name, true, loader)` do; `forName(name, false, loader)`,
     * `loadClass` and `findClass` do not. `initializeIsFalse` says whether the second argument of the three-argument `forName` is the constant `false`.
     */
-  def initializes(owner: String, name: String, argc: Int, initializeIsFalse: Boolean): Boolean =
+  def initializes(owner: String, argc: Int, initializeIsFalse: Boolean): Boolean =
     owner == "java/lang/Class" && !(argc == 3 && initializeIsFalse)
 
   /** A call on a `Class` that only reads it: its name, or a resource beside it. It does not build an instance of the class. */

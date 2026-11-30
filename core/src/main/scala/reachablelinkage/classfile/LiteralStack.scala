@@ -14,49 +14,28 @@ private[classfile] final class LiteralStack {
 
   def isEmpty: Boolean = n == 0
 
-  /** Is a string constant the value `depth` places down from the top (1 is the top)? Not if it was combined, stored, or lost track of. */
-  def isStringAt(depth: Int): Boolean = {
+  /** The entry `depth` places down from the top (1 is the top) that `matches` accepts, or `absent`. Entries are never two at one depth. */
+  private def entryAt(depth: Int, absent: Int)(matches: Int => Boolean): Int = {
     var i     = 0
-    var found = false
+    var found = absent
     while (i < n) {
-      if (classes(i) == LiteralStack.StringConstant && depths(i) == depth) found = true
+      if (depths(i) == depth && matches(classes(i))) found = classes(i)
       i += 1
     }
     found
   }
+
+  /** Is a string constant the value `depth` places down from the top (1 is the top)? Not if it was combined, stored, or lost track of. */
+  def isStringAt(depth: Int): Boolean = entryAt(depth, 0)(_ == LiteralStack.StringConstant) == LiteralStack.StringConstant
 
   /** The class of the class literal that is the value `depth` places down from the top, or -1 if it is not one (a string constant, or nothing known). */
-  def classAt(depth: Int): Int = {
-    var i     = 0
-    var found = -1
-    while (i < n) {
-      if (depths(i) == depth && classes(i) >= 0) found = classes(i)
-      i += 1
-    }
-    found
-  }
+  def classAt(depth: Int): Int = entryAt(depth, -1)(_ >= 0)
 
   /** Is the constant `false` the value `depth` places down from the top? Not if it was combined, stored, or lost track of. */
-  def isFalseAt(depth: Int): Boolean = {
-    var i     = 0
-    var found = false
-    while (i < n) {
-      if (classes(i) == LiteralStack.FalseConstant && depths(i) == depth) found = true
-      i += 1
-    }
-    found
-  }
+  def isFalseAt(depth: Int): Boolean = entryAt(depth, 0)(_ == LiteralStack.FalseConstant) == LiteralStack.FalseConstant
 
   /** The mark of the class load that produced the value `depth` places down from the top (see [[LiteralStack.markOf]]), or 0 if it is not one. */
-  def markAt(depth: Int): Int = {
-    var i     = 0
-    var found = 0
-    while (i < n) {
-      if (depths(i) == depth && classes(i) <= LiteralStack.FirstMark) found = classes(i)
-      i += 1
-    }
-    found
-  }
+  def markAt(depth: Int): Int = entryAt(depth, 0)(_ <= LiteralStack.FirstMark)
 
   /** The value just pushed is the result of a class load, which `mark` tells apart from any other. */
   def markTop(mark: Int): Unit = add(mark, 1)

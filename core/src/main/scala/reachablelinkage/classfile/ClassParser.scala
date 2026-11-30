@@ -289,7 +289,7 @@ private[reachablelinkage] object ClassParser {
         if (ReflectionCalls.isClassLoad(owner, name) && !nameIsConstant) {
           computedLoads += 1
           // Only a load that runs no initialiser can be a read of the class: initialising it runs code of a class nothing names.
-          if (!ReflectionCalls.initializes(owner, name, argc, initializeIsFalse)) literals.markTop(LiteralStack.markOf(computedLoads))
+          if (!ReflectionCalls.initializes(owner, argc, initializeIsFalse)) literals.markTop(LiteralStack.markOf(computedLoads))
         }
         // Providers the JDK builds by name are the ones the classpath lists.
         if (ReflectionCalls.buildsProvidersByName(owner, name)) buildsProviders = true
