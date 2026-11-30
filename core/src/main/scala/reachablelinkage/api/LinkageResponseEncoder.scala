@@ -16,6 +16,7 @@ private[api] object LinkageResponseEncoder {
   def encode(result: LinkageResult): JMap[String, AnyRef] = {
     val response = new LinkedHashMap[String, AnyRef]()
     response.put("warnings", new ArrayList[String](result.warnings))
+    response.put("notes", new ArrayList[String](result.notes))
     response.put("filtered", filtered(result))
     response.put("conflicts", conflicts(result.conflicts.asScala.toList))
     response

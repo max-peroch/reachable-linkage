@@ -91,11 +91,9 @@ object Linkage {
     val entries   = sources.map({ case (name, source) => EntryInfo(name, source.fingerprint.getOrElse("")) })
     val filtered  = request.conflictFilter(conflicts.asJava)
     val warnings  =
-      opened.errors ++ opened.boot.flatMap(_.problems) ++ logWarning(loaded, onClasspath) ++ degradationWarning(
-        analysis.rtaDegradedBy.map(c => dot(syms.className(c)))
-      ) ++
-        demotionWarning(filtered.conflicts.asScala.count(_.demotedByRta))
-    LinkageResult(filtered.conflicts, warnings.asJava, entries.asJava, filtered.effects)
+      opened.errors ++ opened.boot.flatMap(_.problems) ++ logWarning(loaded, onClasspath) ++ demotionWarning(filtered.conflicts.asScala.count(_.demotedByRta))
+    val notes = degradationNote(analysis.rtaDegradedBy.map(c => dot(syms.className(c))))
+    LinkageResult(filtered.conflicts, warnings.asJava, entries.asJava, filtered.effects, notes.asJava)
   }
 
   /** The entries the walk starts from: the project's own classes, or, for a full scan, every checked entry. */
@@ -111,7 +109,7 @@ object Linkage {
   }
 
   /** A computed class name in reached code ends RTA's precision: said, so a run that changes nothing from `METHOD` is not a mystery. */
-  private def degradationWarning(causes: Vector[String]): List[String] =
+  private def degradationNote(causes: Vector[String]): List[String] =
     if (causes.isEmpty) Nil
     else
       List(

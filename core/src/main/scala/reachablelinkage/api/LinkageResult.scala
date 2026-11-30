@@ -2,14 +2,16 @@ package reachablelinkage.api
 
 import scala.jdk.CollectionConverters._
 
-/** `warnings` lists classpath entries that could not be opened; they are skipped. `entries` lists the entries that were checked, in classpath order, so a later
-  * run can tell which dependencies changed.
+/** `warnings` lists classpath entries that could not be opened (they are skipped) and what a run left out that the user should know. `notes` is what only
+  * explains a result, such as why `METHOD_RTA` dispatched like `METHOD`: not a problem, so a caller shows it on request. `entries` lists the entries that were
+  * checked, in classpath order, so a later run can tell which dependencies changed.
   */
 final case class LinkageResult(
     conflicts: java.util.List[LinkageConflict],
     warnings: java.util.List[String],
     entries: java.util.List[EntryInfo],
-    filtered: java.util.List[FilterEffect] = java.util.Collections.emptyList[FilterEffect]()
+    filtered: java.util.List[FilterEffect] = java.util.Collections.emptyList[FilterEffect](),
+    notes: java.util.List[String] = java.util.Collections.emptyList[String]()
 ) {
 
   /** How many conflicts there were before the package filters ran. */
