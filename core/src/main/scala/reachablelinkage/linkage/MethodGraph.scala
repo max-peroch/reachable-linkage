@@ -33,6 +33,7 @@ private[linkage] final class MethodGraph private (
     reflectedNames: BitSet,
     routeParents: Array[Int],
     routeWidths: Array[Int],
+    routeSlots: Array[Int],
     nodeRanges: MethodGraph.NodeRanges,
     computedBuilders: Vector[ClassId]
 ) {
@@ -125,6 +126,14 @@ private[linkage] final class MethodGraph private (
     }
   }
 
+  /** The step a node stands for: a method, or the join of a virtual call, which is the method the call names (the interface's or the superclass's) with how
+    * many methods with a body it could land in. A call that could land in only one has no step of its own: that method is the call.
+    */
+  private def stepsOf(index: ClassIndex, node: Int): Option[RouteStep] =
+    if (routeSlots(node) < 0) stepOfNode(index, node)
+    else if (routeWidths(node) > 1) stepOfNode(index, routeSlots(node)).map(_.copy(alternatives = routeWidths(node)))
+    else None
+
   /** The nodes from a root to `node`, following the route parents; the root's parent and a node no root reaches both end it. */
   @tailrec private def nodesTo(node: Int, acc: List[Int]): List[Int] = if (node < 0) acc else nodesTo(routeParents(node), node :: acc)
 
@@ -138,7 +147,7 @@ private[linkage] final class MethodGraph private (
     else {
       val node = base.intValue + holder
       if (node >= routeParents.length || routeParents(node) == MethodGraph.Unreached) Vector.empty
-      else nodesTo(node, Nil).flatMap(n => stepOfNode(index, n).map(_.copy(alternatives = routeWidths(n)))).toVector
+      else nodesTo(node, Nil).flatMap(stepsOf(index, _)).toVector
     }
   }
 
@@ -243,6 +252,7 @@ private[linkage] object MethodGraph {
       b.reflectedNames,
       if (routes == Routes.Wanted) b.routeParents() else new Array[Int](0),
       if (routes == Routes.Wanted) b.routeWidths() else new Array[Int](0),
+      if (routes == Routes.Wanted) b.routeSlots() else new Array[Int](0),
       if (routes == Routes.Wanted) b.nodeRanges() else NoRanges,
       b.computedBuilders.toVector
     )
@@ -293,13 +303,14 @@ private[linkage] object MethodGraph {
     // The call graph for guard solving. A node is a method (a class's methods are numbered
     // consecutively from `nodeBase`) or the join of one virtual call (`owner`, method key); the join
     // fans a call out to the declared method and every override, however many call sites share it.
-    val nodeBase         = new Slots[Integer]
-    private var nextNode = 0
-    private val roots    = new BitSet
-    private val edgeFrom = new IntList
-    private val edgeTo   = new IntList
-    private val edgeMask = new IntList
-    private val slots    = new BitSet
+    val nodeBase             = new Slots[Integer]
+    private var nextNode     = 0
+    private val roots        = new BitSet
+    private val edgeFrom     = new IntList
+    private val edgeTo       = new IntList
+    private val edgeMask     = new IntList
+    private val slots        = new BitSet
+    private val slotDeclared = scala.collection.mutable.HashMap.empty[Int, Int]
 
     private def key(name: String, desc: String): Long = Keys.of(syms.nameId(name).value, syms.descId(desc).value)
 
@@ -962,8 +973,10 @@ private[linkage] object MethodGraph {
         slots.set(slot)
         table.put(k, slot)
         found match {
-          case Resolution.Found(declaring, member) => reachVia(slot, 0, declaring, member)
-          case _                                   => ()
+          case Resolution.Found(declaring, member) =>
+            reachVia(slot, 0, declaring, member)
+            if (member >= 0 && traversable(declaring)) slotDeclared(slot) = nodeOf(declaring, member)
+          case _ => ()
         }
         subtypes.get(owner.value) match {
           case null => ()
@@ -1048,11 +1061,10 @@ private[linkage] object MethodGraph {
       parent
     }
 
-    /** For every node, how many different methods with a body the call that led to it could have landed in: the distinct targets of the join of a virtual call
-      * when that is its route parent, 1 for any other node.
+    /** For every node, how many different methods with a body a virtual call could land in if the node is the join of one (its distinct targets), 1 for any
+      * other node.
       */
     def routeWidths(): Array[Int] = {
-      val parent                      = routeParents()
       val (start, order)              = adjacency()
       val ranges                      = nodeRanges()
       def hasBody(node: Int): Boolean = {
@@ -1064,18 +1076,20 @@ private[linkage] object MethodGraph {
           method < methods.length && !methods(method).access.has(Abstract)
         }
       }
-      def targets(slot: Int): Int =
-        (start(slot) until start(slot + 1)).iterator.map(k => edgeTo(order(k))).filter(hasBody).toSet.size
-      val widths = new Array[Int](parent.length)
+      val widths = new Array[Int](nextNode)
       java.util.Arrays.fill(widths, 1)
-      val byParent = scala.collection.mutable.HashMap.empty[Int, Int]
-      var v        = 0
-      while (v < parent.length) {
-        val p = parent(v)
-        if (p >= 0 && slots.get(p)) widths(v) = byParent.getOrElseUpdate(p, targets(p))
-        v += 1
+      slotDeclared.keysIterator.foreach { slot =>
+        widths(slot) = (start(slot) until start(slot + 1)).iterator.map(k => edgeTo(order(k))).filter(hasBody).toSet.size
       }
       widths
+    }
+
+    /** For every node, the node of the method a virtual call names if the node is the join of one, -1 for any other node. */
+    def routeSlots(): Array[Int] = {
+      val slotsOf = new Array[Int](nextNode)
+      java.util.Arrays.fill(slotsOf, -1)
+      slotDeclared.foreach { case (slot, declared) => slotsOf(slot) = declared }
+      slotsOf
     }
 
     def solveGuards(): Array[Int] = {

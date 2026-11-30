@@ -81,11 +81,8 @@ class RouteSuite extends munit.FunSuite:
       .build()
     Linkage.check(request).conflicts.asScala.filter(_.label == ConflictLabel.REACHABLE).head.route.asScala.toList
 
-  test("a step that is one of several possible targets of a virtual call says so, and a step that is the only target does not") {
+  test("a virtual call that could land in several methods is a step of its own, naming the method it calls; one that could land in only one is not") {
     val body = "lib.Shape s = new lib.Circle(); s = new lib.Square(); s.area();"
-    assertEquals(
-      shapeRoute(body, CheckPrecision.METHOD),
-      List("app.Main.run", "lib.Circle.area  [one of 2 possible targets of the call]")
-    )
+    assertEquals(shapeRoute(body, CheckPrecision.METHOD), List("app.Main.run", "lib.Shape.area  (any implementation)", "lib.Circle.area"))
     assertEquals(shapeRoute("lib.Shape s = new lib.Circle(); s.area();", CheckPrecision.METHOD_RTA), List("app.Main.run", "lib.Circle.area"))
   }
