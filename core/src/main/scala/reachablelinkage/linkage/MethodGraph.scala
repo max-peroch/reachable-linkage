@@ -747,6 +747,8 @@ private[linkage] object MethodGraph {
       register(c.value, c.value)
       ancestors.foreach(register(_, c.value))
       overridesFromOutside(c, info, ancestors)
+      outsideRooted.set(c.value)
+      rootInheritedOverridesFromOutside(c, ancestors)
       dispatchPending(c, c.value)
       ancestors.foreach(dispatchPending(c, _))
     }
@@ -804,6 +806,24 @@ private[linkage] object MethodGraph {
       virtualCalls.get(owner) match {
         case null  => ()
         case table => table.foreach((k, slot) => reachTarget(slot, c, k))
+      }
+
+    // The classes whose overrides of outside methods are roots already.
+    private val outsideRooted = new BitSet
+
+    /** An instance of `c` runs the methods its ancestors declare, so code outside the graph that calls it (the JDK calling `Driver.connect` on a provider that
+      * inherits it) lands in an ancestor's override. Under CHA every ancestor is dispatchable itself; under RTA only the classes something builds are, so the
+      * ancestors of a built class stand in for it, once each.
+      */
+    private def rootInheritedOverridesFromOutside(c: ClassId, ancestors: Array[Int]): Unit =
+      ancestors.foreach { a =>
+        if (a != c.value && traversable(ClassId(a)) && !outsideRooted.get(a)) {
+          outsideRooted.set(a)
+          index.get(ClassId(a)) match {
+            case null => ()
+            case ai   => overridesFromOutside(ClassId(a), ai, ancestorsOf(ClassId(a), ai))
+          }
+        }
       }
 
     /** Overrides of methods declared outside the traversed classes, and serialization hooks. */

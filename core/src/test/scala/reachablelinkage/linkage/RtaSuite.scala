@@ -217,6 +217,20 @@ class RtaSuite extends munit.FunSuite:
       failsAtRuntime = false
     ),
 
+    // The JDK calls `Runnable.run` on an instance of Impl, which inherits it from Base. Base is never built itself, so under RTA it is the class an instance of
+    // Impl stands in for that makes the override a root.
+    Scenario(
+      "a method an instantiated class inherits from a superclass, which the JDK calls through an interface, is reached under RTA",
+      Map(
+        "lib/Base.java" -> "package lib; public class Base implements Runnable { public void run() { Gone.x(); } }",
+        "lib/Impl.java" -> "package lib; public class Impl extends Base { }"
+      ),
+      "new Thread(new lib.Impl()).run();",
+      cha = Seq(("lib.Base", "run", Reachable)),
+      rta = Seq(("lib.Base", "run", Reachable)),
+      failsAtRuntime = true
+    ),
+
     // The JDK builds the drivers the service files list and no others, so a use of DriverManager does not open RTA up to classes nothing lists.
     Scenario(
       "a use of DriverManager keeps RTA precise",
