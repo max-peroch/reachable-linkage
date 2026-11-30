@@ -225,9 +225,10 @@ private[linkage] object MethodGraph {
       loaded: Iterable[ClassId],
       traverse: BitSet,
       targets: FrameworkTargets,
-      routes: Routes
+      routes: Routes,
+      computed: ComputedNames = ComputedNames.FallBack
   ): MethodGraph = {
-    val b = new Builder(index, resolver, traverse, rules, dispatch, targets)
+    val b = new Builder(index, resolver, traverse, rules, dispatch, targets, computed)
     b.run(appClasses, loaded)
     new MethodGraph(
       b.reachedClasses,
@@ -245,7 +246,15 @@ private[linkage] object MethodGraph {
     )
   }
 
-  private final class Builder(index: ClassIndex, resolver: Resolver, traverse: BitSet, rules: KeepRules, dispatch: Dispatch, targets: FrameworkTargets) {
+  private final class Builder(
+      index: ClassIndex,
+      resolver: Resolver,
+      traverse: BitSet,
+      rules: KeepRules,
+      dispatch: Dispatch,
+      targets: FrameworkTargets,
+      computed: ComputedNames
+  ) {
     private val syms      = index.syms
     private val initName  = syms.nameId("<init>")
     private val clinit    = key("<clinit>", "()V")
@@ -718,7 +727,7 @@ private[linkage] object MethodGraph {
       // Under CHA a reached class dispatches; under RTA it waits until something instantiates it.
       if (!rta) becomeDispatchable(c, info)
       // After the class is registered under RTA's rule, so the fallback registers it once: it is among the reached classes the fallback goes through.
-      if (dispatch == Dispatch.Rta && info.probes.contains(Probe.ComputedBuild)) {
+      if (dispatch == Dispatch.Rta && computed == ComputedNames.FallBack && info.probes.contains(Probe.ComputedBuild)) {
         computedBuilders += c
         fallBackToCha()
       } else if (rta && info.probes.contains(Probe.ProviderBuild)) buildEveryProvider()

@@ -72,7 +72,18 @@ object Checker {
     }
     checkProviders(index, scope, traversable, reachable, out)
     def graphWith(dispatch: Dispatch): MethodGraph =
-      MethodGraph.build(index, resolver, rules, dispatch, scope.app.iterator.flatMap(index.classesIn).toVector, used, traversable, targets, options.routes)
+      MethodGraph.build(
+        index,
+        resolver,
+        rules,
+        dispatch,
+        scope.app.iterator.flatMap(index.classesIn).toVector,
+        used,
+        traversable,
+        targets,
+        options.routes,
+        if (loaded.isEmpty) ComputedNames.FallBack else ComputedNames.FromLog
+      )
     val graph = precision match {
       case Precision.Class     => None
       case Precision.Method    => Some(graphWith(Dispatch.Cha))

@@ -64,9 +64,10 @@ class ClassLoadRootsSuite extends munit.FunSuite:
     ),
 
     // The class is named (instanceof), so it is reached; it is built by a name only known at run time. RTA cannot tell which class that is, so it falls back
-    // to class hierarchy analysis from that load on: it is Reachable with or without the log.
+    // to class hierarchy analysis from that load on: it is Reachable without the log. With the log, the class the run built is known and RTA stays: only the log
+    // makes it built, so the conflict is Reflective, which fails the build all the same.
     Scenario(
-      "an instantiation by a computed name makes RTA fall back, so the log changes nothing",
+      "an instantiation by a computed name makes RTA fall back; with the log it stays, and the class the run built is Reflective",
       Map(shape, circle),
       s"try { lib.Shape s = (lib.Shape) Class.forName(${computed("lib.Ci", "rcle")}).getDeclaredConstructor().newInstance(); boolean b = s instanceof lib.Circle; s.area(); } catch (ReflectiveOperationException e) { throw new RuntimeException(e); }",
       withoutLog = Map(
@@ -77,7 +78,7 @@ class ClassLoadRootsSuite extends munit.FunSuite:
       withLog = Map(
         Precision.Class     -> Seq(row(circleArea, Reachable)),
         Precision.Method    -> Seq(row(circleArea, Reachable)),
-        Precision.MethodRta -> Seq(row(circleArea, Reachable))
+        Precision.MethodRta -> Seq(row(circleArea, Label.Reflective))
       ),
       failsAtRuntime = true
     )

@@ -5,8 +5,9 @@ import scala.jdk.CollectionConverters._
 
 /** The classes a real run loaded, read from a JVM log (`java -Xlog:class+load:file=run.log ...`, or `-verbose:class` on Java 8). Whatever the static analysis
   * cannot see (a class named by a computed string, built by a framework nobody modelled) shows up here, so each class in the log that is on the classpath is
-  * treated as used: it is checked, its constructors are roots, and under `METHOD_RTA` it counts as instantiated. Only what the run did is covered, so use a run
-  * that exercises the application.
+  * treated as used: it is checked, its constructors are roots, and under `METHOD_RTA` it counts as instantiated. Under `METHOD_RTA` a log also stands for the
+  * classes that reached code builds by a name computed at run time, so `METHOD_RTA` does not fall back to `METHOD`. Only what the run did is covered, so use a
+  * run that exercises the application.
   *
   * `classes` are dotted binary names; lambda and other hidden classes (`Foo$$Lambda/0x...`) are left out.
   */

@@ -14,8 +14,8 @@ object Dispatch {
   /** Rapid type analysis: only classes something has instantiated (`new` in reached code, a constructor reference, a class the application, a service file, a
     * keep rule or reflection by constant name builds), as the target is looked up from the instantiated class, so an inherited method counts. Fewer targets
     * than CHA, so more conflicts are Latent; it cannot see an instance made some way not listed (`Unsafe.allocateInstance`). Reached code that builds a class
-    * by a name computed at run time, or through `ServiceLoader` or `DriverManager`, makes it fall back to CHA, and a conflict it still turns Latent that CHA
-    * reaches is marked as demoted.
+    * by a name computed at run time makes it fall back to CHA, unless a class-load log of a real run says which classes were built (see [[ComputedNames]]);
+    * `ServiceLoader` and `DriverManager` build the providers the classpath lists. A conflict it turns Latent that CHA reaches is marked as demoted.
     */
 
   case object Rta extends Dispatch { def ordinal: Int = 1 }

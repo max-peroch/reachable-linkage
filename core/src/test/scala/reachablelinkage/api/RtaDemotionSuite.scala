@@ -15,7 +15,7 @@ class RtaDemotionSuite extends munit.FunSuite:
     "lib/Square.java" -> "package lib; public class Square extends Shape { public void area() { } }"
   )
 
-  private def check(body: String, precision: CheckPrecision, more: Map[String, String] = Map.empty): LinkageResult =
+  private def check(body: String, precision: CheckPrecision, more: Map[String, String] = Map.empty, loaded: Set[String] = Set.empty): LinkageResult =
     val (v1, v2) = GoneLibrary.build(lib)
     val app      = compile(Map("app/Main.java" -> s"package app; public class Main { public static void run() { $body } }") ++ more, Seq(v1))
     Linkage.check(
@@ -24,6 +24,7 @@ class RtaDemotionSuite extends munit.FunSuite:
         .withProjectClasses(java.util.List.of(app))
         .withClasspath(java.util.List.of(ClasspathEntry("lib", v2)))
         .withPrecision(precision)
+        .withLoadedClasses(loaded.asJava)
         .build()
     )
 
@@ -80,4 +81,24 @@ class RtaDemotionSuite extends munit.FunSuite:
     assertEquals(said.size, 1)
     assert(said.head.contains("(2 reached classes do: app.Main, app.Second)"), said.head)
     assert(!said.head.contains("app.Quiet"), said.head)
+  }
+
+  test("a class-load log resolves computed names: RTA stays, the logged classes count as built, and nothing is said to be degraded") {
+    val body    = neverBuilt + computed
+    val without = check(body, CheckPrecision.METHOD_RTA)
+    assertEquals(without.conflicts.asScala.map(_.label).toList, List(ConflictLabel.REACHABLE))
+    assertEquals(degradations(without).size, 1)
+
+    val logged = check(body, CheckPrecision.METHOD_RTA, loaded = Set("app.Main", "lib.Shape", "lib.Square"))
+    assertEquals(logged.conflicts.asScala.map(c => (c.label, c.demotedByRta)).toList, List((ConflictLabel.LATENT, true)))
+    assertEquals(degradations(logged), Nil)
+
+    val builtByRun = check(body, CheckPrecision.METHOD_RTA, loaded = Set("app.Main", "lib.Shape", "lib.Circle"))
+    assert(builtByRun.conflicts.asScala.forall(c => c.label == ConflictLabel.REACHABLE || c.label == ConflictLabel.REFLECTIVE), builtByRun.conflicts.toString)
+    assertEquals(degradations(builtByRun), Nil)
+  }
+
+  test("a log changes nothing at Method precision") {
+    val result = check(neverBuilt + computed, CheckPrecision.METHOD, loaded = Set("app.Main", "lib.Square"))
+    assertEquals(result.conflicts.asScala.map(c => (c.label, c.demotedByRta)).toList, List((ConflictLabel.REACHABLE, false)))
   }
