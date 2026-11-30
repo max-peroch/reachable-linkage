@@ -56,13 +56,14 @@ class RtaDemotionSuite extends munit.FunSuite:
 
   private val computed = "try { Class.forName(System.getProperty(\"plugin\")); } catch (ClassNotFoundException e) { }"
 
-  private def degradations(result: LinkageResult): List[String] = result.notes.asScala.toList.filter(_.contains("dispatched like METHOD"))
+  private def degradations(result: LinkageResult): List[String] = result.notes.asScala.toList.filter(_.contains("found nothing to narrow"))
 
-  test("a computed class name ends RTA's precision, and the warning names the class that does it") {
+  test("a computed class name ends RTA's precision, and a note says so without naming any class") {
     val result = check(neverBuilt + computed, CheckPrecision.METHOD_RTA)
     assertEquals(result.conflicts.asScala.map(c => (c.label, c.demotedByRta)).toList, List((ConflictLabel.REACHABLE, false)))
-    assertEquals(degradations(result).map(_.contains("from app.Main on")), List(true))
-    assert(!result.warnings.asScala.exists(_.contains("dispatched like")), "an explanation is a note, not a warning")
+    assertEquals(degradations(result).size, 1)
+    assert(!degradations(result).head.contains("app."), degradations(result).head)
+    assert(!result.warnings.asScala.exists(_.contains("found nothing to narrow")), "an explanation is a note, not a warning")
   }
 
   test("a ServiceLoader or DriverManager use does not end it, and METHOD has nothing to degrade from") {
@@ -71,17 +72,15 @@ class RtaDemotionSuite extends munit.FunSuite:
     assertEquals(degradations(check(neverBuilt + computed, CheckPrecision.METHOD)), Nil)
   }
 
-  test("every reached class that builds by a computed name is listed, and one that only reads the class it loads is not") {
+  test("however many reached classes build by a computed name there is one note, and a class that only reads the class it loads does not make one") {
     val second =
       "app/Second.java" -> "package app; public class Second { public static void f() { try { Class.forName(System.getProperty(\"b\")); } catch (ClassNotFoundException e) { } } }"
     val quiet =
       "app/Quiet.java" -> "package app; public class Quiet { public static Object f(String n) throws Exception { return Thread.currentThread().getContextClassLoader().loadClass(n).getResourceAsStream(\"x\"); } }"
-    val body   = neverBuilt + computed + " app.Second.f(); try { app.Quiet.f(\"x\"); } catch (Exception e) { }"
-    val result = check(body, CheckPrecision.METHOD_RTA, Map(second, quiet))
-    val said   = degradations(result)
-    assertEquals(said.size, 1)
-    assert(said.head.contains("(2 reached classes do: app.Main, app.Second)"), said.head)
-    assert(!said.head.contains("app.Quiet"), said.head)
+    val builders = check(neverBuilt + computed + " app.Second.f();", CheckPrecision.METHOD_RTA, Map(second))
+    assertEquals(degradations(builders).size, 1)
+    val reader = check(neverBuilt + " try { app.Quiet.f(\"x\"); } catch (Exception e) { }", CheckPrecision.METHOD_RTA, Map(quiet))
+    assertEquals(degradations(reader), Nil)
   }
 
   test("a class-load log resolves computed names: RTA stays, the logged classes count as built, and nothing is said to be degraded") {

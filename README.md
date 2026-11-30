@@ -70,7 +70,7 @@ Parse the log with `ClassLoadLog.parse(path)` and pass its `classes` to `Linkage
 
 ## Precision
 
-`METHOD` is the default (follows the call graph and labels each conflict); `CLASS` is what missinglink does; `METHOD_RTA` also only follows calls into classes that are built (reached code that builds a class by a name computed at run time makes it dispatch like `METHOD`, unless a class-load log says which classes were built; the result's notes name the classes that cause it). A build fails on `REACHABLE` and `REFLECTIVE` (reached only through a framework or reflection rule) conflicts by default; `FailOn.DIRECT` fails on `REACHABLE` only.
+`METHOD` is the default (follows the call graph and labels each conflict); `CLASS` is what missinglink does; `METHOD_RTA` also only follows calls into classes that are built (reached code that builds a class by a name computed at run time makes it dispatch like `METHOD`, unless a class-load log says which classes were built; the result's notes say so). A build fails on `REACHABLE` and `REFLECTIVE` (reached only through a framework or reflection rule) conflicts by default; `FailOn.DIRECT` fails on `REACHABLE` only.
 
 ## Your own frameworks
 

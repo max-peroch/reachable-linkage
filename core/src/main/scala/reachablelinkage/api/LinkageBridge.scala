@@ -23,7 +23,7 @@ import java.util.{Map => JMap}
   *
   * The response is a map too. A request that cannot be used gives `error` (a message) and nothing else; otherwise:
   *   - `warnings`: a list of strings
-  *   - `notes`: a list of strings that only explain the result (why `METHOD_RTA` dispatched like `METHOD`); a caller shows them on request
+  *   - `notes`: a list of strings that only explain the result (why `METHOD_RTA` found nothing to narrow); a caller shows them on request
   *   - `filtered`: a list of `[kind, count]` pairs, one per package filter that was set (`kind` is a `FilterKind` name)
   *   - `conflicts`: a list of maps with `category`, `label`, `usedBy`, `existsIn`, `reason`, `describe`, `fromClass`, `fromMethodName`, `fromMethodDescriptor`,
   *     `fromLineNumber` (integer), `targetClass`, `targetMemberName`, `targetMemberDescriptor`, and two booleans: `failing` (the default fail level,

@@ -92,7 +92,7 @@ object Linkage {
     val filtered  = request.conflictFilter(conflicts.asJava)
     val warnings  =
       opened.errors ++ opened.boot.flatMap(_.problems) ++ logWarning(loaded, onClasspath) ++ demotionWarning(filtered.conflicts.asScala.count(_.demotedByRta))
-    val notes = degradationNote(analysis.rtaDegradedBy.map(c => dot(syms.className(c))))
+    val notes = degradationNote(analysis.rtaDegradedBy.nonEmpty)
     LinkageResult(filtered.conflicts, warnings.asJava, entries.asJava, filtered.effects, notes.asJava)
   }
 
@@ -109,13 +109,13 @@ object Linkage {
   }
 
   /** A computed class name in reached code ends RTA's precision: said, so a run that changes nothing from `METHOD` is not a mystery. */
-  private def degradationNote(causes: Vector[String]): List[String] =
-    causes.headOption.fold(List.empty[String]) { first =>
+  private def degradationNote(degraded: Boolean): List[String] =
+    if (degraded)
       List(
-        s"METHOD_RTA dispatched like METHOD from $first on: it builds a class by a name computed at run time, so any class on the classpath may be built " +
-          s"(${causes.length} reached ${if (causes.length == 1) "class does" else "classes do"}: ${causes.sorted.mkString(", ")})"
+        "METHOD_RTA found nothing to narrow: reached code builds classes by names only known at run time, so it reports what METHOD does. " +
+          "A class-load log of a real run (-Xlog:class+load) lets it narrow."
       )
-    }
+    else Nil
 
   /** RTA calls a conflict latent when nothing it can see builds the class that would reach it: said, so it is not a silent drop. */
   private def demotionWarning(count: Int): List[String] =
