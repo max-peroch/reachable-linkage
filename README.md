@@ -60,6 +60,17 @@ autoconfiguration, Jackson `@JsonCreator`, reflection by constant name).
 | `GUARDED` | wrapped in a `catch` for that error |
 | `PROBED` | the code checks for the class by name first |
 
+## What it does
+
+- **Follows the call graph** from your code, so a build fails only on the breaks your app can reach.
+- **Labels every break** (`REACHABLE`, `LATENT`, `GUARDED`, `PROBED`, ...), so an expected failure or a dead path is not mistaken for a bug.
+- **Shows the route** from your code to each break, so you see which call leads there.
+- **Checks fifteen kinds of link**, not only a missing class, method or field: access, `final`, abstract, hierarchy, JDK module exports, service files and unreadable classes.
+- **Follows frameworks and reflection** (Guice, Spring, Jackson, Gson and more), with rules for your own.
+- **Narrows dispatch** with `METHOD_RTA`, which follows only classes something builds.
+- **Uses a real run** when you have one: the classes a class-load log shows count as used.
+- **Leaves out what a library declares optional** (the sbt plugin), so a `provided` dependency you did not add is not a break.
+
 ## A real run as evidence
 
 ```
